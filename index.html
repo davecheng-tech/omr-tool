@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- No network access after load: the app can't send data anywhere. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; connect-src 'none'; form-action 'none'">
+  <title>Bubble Sheets</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <h1>Bubble Sheets</h1>
+    <p class="sub">Design a sheet, print it or drop it into Typst. Nothing leaves this device.</p>
+  </header>
+
+  <main class="builder">
+    <form id="sheet-form" class="panel" autocomplete="off">
+      <label class="field">
+        <span>Title (printed on sheet, optional)</span>
+        <input name="title" type="text" maxlength="80" placeholder="TEJ1O Programming Quiz">
+      </label>
+
+      <div class="row">
+        <label class="field">
+          <span>Questions</span>
+          <input name="questions" type="number" min="1" max="100" value="25" required>
+        </label>
+        <label class="field">
+          <span>Columns</span>
+          <select name="columns">
+            <option value="auto">Auto</option>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="3">3</option>
+            <option value="4">4</option>
+          </select>
+        </label>
+      </div>
+
+      <fieldset class="field">
+        <legend>Choices</legend>
+        <div class="segmented" id="choice-set">
+          <label><input type="radio" name="choiceSet" value="ABCDE" checked><span>A–E</span></label>
+          <label><input type="radio" name="choiceSet" value="ABCD"><span>A–D</span></label>
+          <label><input type="radio" name="choiceSet" value="ABC"><span>A–C</span></label>
+          <label><input type="radio" name="choiceSet" value="TF"><span>T/F</span></label>
+          <label><input type="radio" name="choiceSet" value="AB"><span>A/B</span></label>
+        </div>
+      </fieldset>
+
+      <div class="row">
+        <label class="field">
+          <span>Version bubbles</span>
+          <select name="versions">
+            <option value="0">None</option>
+            <option value="2">A–B</option>
+            <option value="3">A–C</option>
+            <option value="4">A–D</option>
+          </select>
+        </label>
+        <label class="field check">
+          <input name="nameField" type="checkbox" checked>
+          <span>Name box</span>
+        </label>
+      </div>
+
+      <details class="key-section">
+        <summary>Answer-key card (fills bubbles)</summary>
+        <label class="field">
+          <span>Key, e.g. <code>CBDACDCEBB</code> or <code>1C 2B 3D</code> (<code>-</code> = blank)</span>
+          <input name="key" type="text" spellcheck="false" autocapitalize="characters">
+        </label>
+        <label class="field" id="key-version-field" hidden>
+          <span>Version to mark</span>
+          <select name="keyVersion"></select>
+        </label>
+        <p class="hint" id="key-status"></p>
+      </details>
+
+      <div class="actions">
+        <button type="button" id="btn-print" class="primary">Print…</button>
+        <label class="field inline">
+          <span>Per page</span>
+          <select name="perPage" id="per-page"></select>
+        </label>
+      </div>
+      <div class="actions">
+        <button type="button" id="btn-svg">Download SVG</button>
+        <button type="button" id="btn-png">Download PNG (300 dpi)</button>
+      </div>
+
+      <div class="typst">
+        <span>Typst (embed at 100% so bubbles stay full size):</span>
+        <code id="typst-snippet"></code>
+      </div>
+    </form>
+
+    <section class="preview-wrap" aria-label="Preview">
+      <div class="preview-meta" id="preview-meta"></div>
+      <div class="preview" id="preview"></div>
+    </section>
+  </main>
+
+  <div id="print-area" aria-hidden="true"></div>
+
+  <script type="module" src="src/builder.js"></script>
+</body>
+</html>
