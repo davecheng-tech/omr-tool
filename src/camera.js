@@ -48,8 +48,7 @@ const flagsOf = (res) =>
   (res.version && res.version.status === 'ambiguous' ? 1 : 0);
 
 export class LiveScanner {
-  // opts: { video, overlay (canvas), fallback (layout config | null),
-  //         onStatus(text, tone), onCapture(px, res), auto (bool) }
+  // opts: { video, overlay (canvas), onStatus(text, tone), onCapture(px, res), auto (bool) }
   constructor(opts) {
     Object.assign(this, opts);
     this.auto ??= true;
@@ -130,7 +129,7 @@ export class LiveScanner {
     const id = ++this.seq;
     this.pending.set(id, px);
     this.busy = true;
-    this.worker.postMessage({ id, width: px.width, height: px.height, buffer: px.data.buffer.slice(0), fallback: this.fallback ?? null });
+    this.worker.postMessage({ id, width: px.width, height: px.height, buffer: px.data.buffer.slice(0) });
     next();
   }
 

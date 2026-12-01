@@ -9,8 +9,8 @@
 // can be printed or embedded at any scale.
 //
 // IMPORTANT: printed sheets outlive code changes. If any geometry constant
-// below changes, bump LAYOUT_VERSION and keep the old constants reachable so
-// stored quizzes keep scanning against the sheets that were actually printed.
+// below changes, add a new GEOMETRY entry with a new LAYOUT_VERSION (the ID
+// strip encodes it) and keep the old one, so printed sheets still scan.
 
 import { encodeSheetId, cellU, ID_SPAN } from './sheet-id.js';
 
@@ -27,8 +27,12 @@ export const CHOICE_SETS = {
 export const MAX_QUESTIONS = 100;
 export const VERSION_LABELS = ['A', 'B', 'C', 'D'];
 
+// Layout 2: the title row is always reserved (a title is cosmetic, so one
+// printed stack fits any quiz) and a sheet-ID strip sits between the bottom
+// fiducials, with the footer text below it. (Layout 1, without the strip,
+// was dropped on 2026-12-01.)
 const GEOMETRY = {
-  1: {
+  2: {
     margin: 4,        // card edge -> fiducial outer edge
     fid: 6,           // fiducial square side
     fidHole: 2.4,     // white centre of the top-left (orientation) fiducial
@@ -40,27 +44,18 @@ const GEOMETRY = {
     groupGap: 2.4,
     numW: 7.5,        // width reserved for the question number
     colGap: 6,
-    titleH: 6,
+    titleH: 6,        // always reserved
     labelH: 5,        // "Name" label above the box
     nameBoxH: 11,
     headerGap: 5,
     minNameW: 64,
     versionLabelW: 16,
-    bottom: 11,       // last bubble edge -> card bottom (holds footer + fiducials)
+    bottom: 11,       // last bubble edge -> card bottom (holds strip, footer, fiducials)
+    idStrip: { h: 2.4, maxW: 2, fill: 0.6 }, // cell height, max width (mm), width / pitch
+    footerSize: 2.2,
+    footerBaseline: 1.4, // above the card bottom
   },
 };
-// v2: the title row is always reserved (a title is cosmetic, so one printed
-// stack fits any quiz), and a sheet-ID strip sits between the bottom
-// fiducials with the footer text below it.
-GEOMETRY[2] = {
-  ...GEOMETRY[1],
-  titleAlways: true,
-  idStrip: { h: 2.4, maxW: 2, fill: 0.6 }, // cell height, max width (mm), width / pitch
-  footerSize: 2.2,
-  footerBaseline: 1.4, // above the card bottom
-};
-
-export const LAYOUT_VERSIONS = Object.keys(GEOMETRY).map(Number);
 
 export function autoColumns(n) {
   if (n <= 15) return 1;
@@ -111,11 +106,8 @@ export function computeLayout(rawConfig) {
 
   let y = g.margin;
 
-  let title = null;
-  if (config.title || g.titleAlways) {
-    if (config.title) title = { text: config.title, x: innerX, y: y + 4, size: 4 };
-    y += g.titleH;
-  }
+  const title = config.title ? { text: config.title, x: innerX, y: y + 4, size: 4 } : null;
+  y += g.titleH;
 
   let nameBox = null;
   let nameLabel = null;
@@ -170,21 +162,18 @@ export function computeLayout(rawConfig) {
   };
 
   const footer = {
-    text: `${config.questions}Q · ${choices.join('')} · L${config.layoutVersion}`,
+    text: `${config.questions}Q · ${choices.join('')}`, // layout version is in the ID strip
     x: width / 2,
-    y: g.footerBaseline ? height - g.footerBaseline : height - g.margin - 1.6,
-    size: g.footerSize ?? 2.4,
+    y: height - g.footerBaseline,
+    size: g.footerSize,
   };
 
-  let idCells = null;
-  if (g.idStrip) {
-    const bits = encodeSheetId(config, cols);
-    const x0 = fiducials.bl.cx;
-    const span = fiducials.br.cx - x0;
-    const pitch = (span * (ID_SPAN[1] - ID_SPAN[0])) / bits.length;
-    const w = Math.min(g.idStrip.maxW, pitch * g.idStrip.fill);
-    idCells = bits.map((bit, i) => ({ bit, x: x0 + cellU(i) * span - w / 2, y: fiducials.bl.cy - g.idStrip.h / 2, w, h: g.idStrip.h }));
-  }
+  const bits = encodeSheetId(config, cols);
+  const x0 = fiducials.bl.cx;
+  const span = fiducials.br.cx - x0;
+  const pitch = (span * (ID_SPAN[1] - ID_SPAN[0])) / bits.length;
+  const w = Math.min(g.idStrip.maxW, pitch * g.idStrip.fill);
+  const idCells = bits.map((bit, i) => ({ bit, x: x0 + cellU(i) * span - w / 2, y: fiducials.bl.cy - g.idStrip.h / 2, w, h: g.idStrip.h }));
 
   return {
     config,

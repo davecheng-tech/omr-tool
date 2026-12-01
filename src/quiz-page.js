@@ -6,6 +6,7 @@ import { quizzes, papers, newId, persist, IMAGE_PX_PER_MM } from './store.js';
 import { gradePaper, needsReview, unclearCount, paperVersion, expectsCombo, responseOf, parseResponses, formatResponse, formatResponses, parseKeyText, keyFromScan as readKeySheet } from './grade.js';
 import { loadPhoto, toJpeg, nextFrame } from './photo.js';
 import { analyze, responseList } from './analysis.js';
+import { ymdhm } from './dates.js';
 import { scoresCsv, itemAnalysisCsv, downloadBackup, download, slug, today } from './export.js';
 import { LiveScanner, listCameras, preferredCamera, cameraError, unlockSounds, playSound, setSound } from './camera.js';
 
@@ -68,7 +69,6 @@ async function saveQuiz() {
 const REASONS = {
   'corner-squares-not-found': 'Corner squares not found.',
   'sheet-not-identified': 'Can’t read the ID strip.',
-  'corner-squares-not-matched': 'Can’t read this sheet.',
 };
 
 $('scan-input').addEventListener('change', async (e) => {
@@ -94,7 +94,7 @@ $('scan-input').addEventListener('change', async (e) => {
 
 async function scanPaper(file) {
   const px = await loadPhoto(file);
-  const res = scanImage(px, { fallback: layout });
+  const res = scanImage(px);
   if (!res.ok) return scanError(file.name, REASONS[res.reason] ?? res.reason);
   const problem = sheetProblem(res);
   if (problem) return scanError(file.name, problem);
@@ -453,7 +453,7 @@ $('key-scan').addEventListener('change', async (e) => {
   if (!file) return;
   showKeyStatus('Reading key sheet…');
   await nextFrame();
-  const res = scanImage(await loadPhoto(file), { fallback: layout });
+  const res = scanImage(await loadPhoto(file));
   if (!res.ok) {
     showKeyStatus(REASONS[res.reason] ?? res.reason);
     return;
@@ -612,7 +612,6 @@ async function openCamera(mode) {
   scanner = new LiveScanner({
     video: $('cam-video'),
     overlay: $('cam-overlay'),
-    fallback: quiz.sheet,
     auto: $('cam-auto').checked,
     onStatus: camStatus,
     onCapture: onCameraCapture,
@@ -679,7 +678,7 @@ async function onCameraCapture(px, res) {
     camStatus(`Not saved: ${problem}`, 'warn');
     return;
   }
-  const paper = await buildPaper(px, res, `camera ${new Date().toLocaleTimeString()}`);
+  const paper = await buildPaper(px, res, `camera ${ymdhm(Date.now(), true)}`);
   await papers.put(paper);
   list.unshift(paper);
   camSaved++;

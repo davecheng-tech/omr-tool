@@ -5,6 +5,7 @@ import { gradePaper, needsReview, responseOf, formatResponse, formatResponses } 
 import { analyze, responseList } from './analysis.js';
 import { computeLayout } from './layout.js';
 import { quizzes, papers } from './store.js';
+import { ymd, ymdhm } from './dates.js';
 
 export const BACKUP_FORMAT = 1;
 
@@ -31,7 +32,7 @@ export function scoresCsv(quiz, list) {
       i + 1,
       paper.label ?? '',
       paper.source ?? '',
-      new Date(paper.createdAt).toISOString().slice(0, 16).replace('T', ' '),
+      ymdhm(paper.createdAt),
       g.version ?? '',
       g.score ?? '',
       g.max ?? '',
@@ -143,7 +144,7 @@ export function download(content, filename, type) {
 }
 
 export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'quiz';
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = () => ymd();
 
 const LAST_BACKUP = 'omr-tool:last-backup';
 export function noteBackup() {

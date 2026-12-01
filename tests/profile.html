@@ -2,15 +2,13 @@
 <html lang="en">
 <head><meta charset="utf-8"><title>Scan Stage Profile</title></head>
 <body>
-  <!-- Runs scan stages one by one on ?photo=s4-uneven&sheet=s4 and reports
-       after each stage, so a stage that hangs is easy to spot. -->
+  <!-- Runs scan stages one by one on a test photo and reports
+       after each stage, so a stage that hangs is easy to spot. ?photo=t1-far -->
   <pre id="out"></pre>
   <script type="module">
-    import { computeLayout } from '../src/layout.js';
     import { toGray } from '../src/scan/image.js';
-    import { findCandidates, findFiducials } from '../src/scan/fiducials.js';
+    import { findCandidates } from '../src/scan/fiducials.js';
     import { identifySheet } from '../src/scan/identify.js';
-    import { SHEETS } from './expected.js';
     const p = new URLSearchParams(location.search);
     const lines = [];
     const report = async (s) => {
@@ -34,10 +32,6 @@
     const stats = {};
     const id = identifySheet(gray, cands, stats);
     await report(`identify ${lap()} ms: ${id ? 'FOUND' : 'none'} ${JSON.stringify(stats)}`);
-    if (p.get('sheet')) {
-      const f = findFiducials(gray, computeLayout(SHEETS[p.get('sheet')].config), cands);
-      await report(`findFiducials ${lap()} ms: ${f.ok}`);
-    }
     await report('done');
   </script>
 </body>

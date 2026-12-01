@@ -4,11 +4,10 @@
 // 1. findCandidates: shrink the photo, adaptive-threshold it, and keep dark
 //    blobs whose shape is a (perspective-distorted) square. Filled bubbles
 //    are circles and fail the squareness test.
-// 2. findFiducials (layout known) or identify.js (layout read from the
-//    sheet-ID strip) picks four of them. scoreSet() accepts a set only if
-//    the fiducial sizes match the layout, exactly one corner (top-left) is
-//    hollow, and the printed bubble outlines appear where the homography
-//    puts them. That last check also rejects a sheet of the wrong layout.
+// 2. identify.js picks four of them and reads the sheet-ID strip; sizeCheck()
+//    and verify() then accept the set only if the fiducial sizes match that
+//    layout and the printed bubble outlines appear where the homography
+//    puts them.
 
 import { shrink, adaptiveThreshold, components, sample } from './image.js';
 import { fitHomography, applyH } from './homography.js';
@@ -16,33 +15,15 @@ import { fitHomography, applyH } from './homography.js';
 const WORK_SIZE = 1400; // longest side of the detection image, px
 const MAX_CANDIDATES = 200;
 const MAX_SIZE_ERR = 0.6; // sum over the 4 corners of |log(measured / predicted area)|
-const MIN_FIT = 0.2;      // see bubbleFit(); guards against wrong settings given by hand
-// When the layout comes from the sheet's own checksummed ID strip, the fit
-// only has to rule out a chance match on random blobs. Blur at 3-5 px/mm
-// drops real sheets to ~0.11; a chance match on a busy 12 MP photo
-// (~10 px/mm) scored 0.10. So the bar scales with resolution.
-export const minFitIdentified = (pxPerMm) => Math.min(0.2, Math.max(0.08, 0.016 * pxPerMm));
-// Orientation: the top-left mark must look hollower than the others. An ID
-// strip only decodes along the bottom edge, so it already proves orientation,
-// and at ~3 px/mm blur can erase the hole's contrast entirely.
-const MIN_ORIENT = 0.15;
-export const MIN_ORIENT_IDENTIFIED = -Infinity;
+// The layout comes from the sheet's own checksummed ID strip, so the fit only
+// has to rule out a chance match on random blobs. Blur at 3-5 px/mm drops
+// real sheets to ~0.11; a chance match on a busy 12 MP photo (~10 px/mm)
+// scored 0.10. So the bar scales with resolution.
+const minFit = (pxPerMm) => Math.min(0.2, Math.max(0.08, 0.016 * pxPerMm));
 
 export function findCandidates(gray) {
   const factor = Math.max(1, Math.floor(Math.max(gray.width, gray.height) / WORK_SIZE));
   return findSquares(shrink(gray, factor), factor).slice(0, MAX_CANDIDATES);
-}
-
-export function findFiducials(gray, layout, cands = findCandidates(gray)) {
-  if (cands.length < 4) {
-    return { ok: false, reason: 'corner-squares-not-found', candidates: cands };
-  }
-  const pool = cands;
-  // Usually the top-left mark shows its hole; if blur filled it, try every
-  // blob as the top-left and let the full-resolution hollowness check decide.
-  const best = pickFour(pool, pool.filter((c) => c.hollow), layout, gray) ?? pickFour(pool, pool, layout, gray);
-  if (!best) return { ok: false, reason: 'corner-squares-not-matched', candidates: cands };
-  return finish(gray, layout, best, cands);
 }
 
 // Re-centre each fiducial on the full-resolution image, then refit.
@@ -150,47 +131,6 @@ function extremeQuad(px, n, w, cx, cy) {
   });
 }
 
-function pickFour(cands, rings, layout, gray) {
-  const F = layout.fiducials;
-
-  const sets = [];
-  const dist = (p, q) => Math.hypot(p.cx - q.cx, p.cy - q.cy);
-  const mmDist = (a, b) => Math.hypot(F[a].cx - F[b].cx, F[a].cy - F[b].cy);
-  for (const ring of rings) {
-    // The hollow mark's size gives a rough scale, which says roughly how far
-    // away each other corner must be. Generous bounds allow for perspective.
-    const pxPerMm = Math.sqrt(ring.area) / F.tl.size;
-    const near = (c, key) => {
-      const r = dist(ring, c) / (mmDist('tl', key) * pxPerMm);
-      return r > 0.5 && r < 2;
-    };
-    const others = cands.filter((c) => c !== ring && !c.hollow && c.area < ring.area * 4 && c.area > ring.area / 4);
-    const TR = others.filter((c) => near(c, 'tr'));
-    const BR = others.filter((c) => near(c, 'br'));
-    const BL = others.filter((c) => near(c, 'bl'));
-    for (const tr of TR) {
-      for (const br of BR) {
-        if (br === tr) continue;
-        for (const bl of BL) {
-          if (bl === tr || bl === br) continue;
-          const ordered = [ring, tr, br, bl];
-          if (!convexClockwise(ordered)) continue;
-          const set = sizeCheck(layout, ordered);
-          if (set) sets.push(set);
-        }
-      }
-    }
-  }
-  // Cheap filter first, then the expensive check on the most plausible sets.
-  sets.sort((p, q) => p.sizeErr - q.sizeErr);
-  let best = null;
-  for (const set of sets.slice(0, 24)) {
-    const s = verify(gray, layout, set);
-    if (s && (!best || s.score > best.score)) best = s;
-  }
-  return best;
-}
-
 // Homography for 4 candidates in TL, TR, BR, BL order, if their blob sizes
 // fit this layout's fiducials.
 export function sizeCheck(layout, ordered) {
@@ -207,23 +147,17 @@ export function sizeCheck(layout, ordered) {
   return sizeErr < MAX_SIZE_ERR ? { H, pts, sizeErr } : null;
 }
 
-// Full-resolution checks: top-left hollow, others solid, bubbles in place.
-export function verify(gray, layout, set, diag = {}, minFit = MIN_FIT, minOrient = MIN_ORIENT) {
+// Full-resolution check: the printed bubble outlines are where the
+// homography puts them. (Orientation needs no check: the ID strip only
+// decodes along the bottom edge.)
+export function verify(gray, layout, set, diag = {}) {
   const F = layout.fiducials;
-  const holes = ['tl', 'tr', 'br', 'bl'].map((k) => hollowness(gray, set.H, F[k], layout.fidHole));
-  const orient = holes[0] - Math.max(holes[1], holes[2], holes[3]);
-  diag.orient = orient;
-  if (orient < minOrient) return null;
-  if (typeof minFit === 'function') {
-    const pxPerMm = Math.sqrt(polyArea(squareCorners(F.tl).map(([x, y]) => applyH(set.H, x, y)))) / F.tl.size;
-    minFit = minFit(pxPerMm);
-    diag.minFit = minFit;
-  }
+  const pxPerMm = Math.sqrt(polyArea(squareCorners(F.tl).map(([x, y]) => applyH(set.H, x, y)))) / F.tl.size;
+  diag.minFit = minFit(pxPerMm);
   const fit = bubbleFit(gray, set.H, layout);
   diag.fit = fit;
-  // Correct sheets score ~0.4-0.6 on the test photos; a wrong layout ~0.1.
-  if (fit <= minFit) return null;
-  return { ...set, orient, fit, score: fit - set.sizeErr * 0.05 };
+  if (fit <= diag.minFit) return null;
+  return { ...set, fit, score: fit - set.sizeErr * 0.05 };
 }
 
 // Mean contrast of the printed bubble outlines where H says they should be:
@@ -259,28 +193,6 @@ function bubbleFit(gray, H, layout) {
 
 function squareCorners(f) {
   return [[f.x, f.y], [f.x + f.size, f.y], [f.x + f.size, f.y + f.size], [f.x, f.y + f.size]];
-}
-
-// How much lighter the centre of a fiducial is than its body: ~0.5+ for the
-// hollow orientation mark, ~0 for solid ones.
-function hollowness(gray, H, f, hole) {
-  const centre = [];
-  const body = [];
-  const step = hole / 4;
-  for (let dx = -1; dx <= 1; dx++) {
-    for (let dy = -1; dy <= 1; dy++) {
-      centre.push(sample(gray, ...applyH(H, f.cx + dx * step, f.cy + dy * step)));
-    }
-  }
-  const rb = (hole / 2 + f.size / 2) / 2; // midway through the dark band
-  for (let i = 0; i < 8; i++) {
-    const t = (i / 8) * 2 * Math.PI;
-    body.push(sample(gray, ...applyH(H, f.cx + rb * Math.cos(t), f.cy + rb * Math.sin(t))));
-  }
-  const c = median(centre);
-  const b = median(body);
-  if (!Number.isFinite(c) || !Number.isFinite(b)) return -1;
-  return (c - b) / Math.max(c, 1);
 }
 
 // Centroid of the dark pixels inside the predicted fiducial square.
@@ -364,10 +276,4 @@ function polyArea(pts) {
 
 function sub(a, b) {
   return [a[0] - b[0], a[1] - b[1]];
-}
-
-function median(a) {
-  const s = a.filter(Number.isFinite).sort((x, y) => x - y);
-  if (!s.length) return NaN;
-  return s[Math.floor(s.length / 2)];
 }

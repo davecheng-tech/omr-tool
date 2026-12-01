@@ -12,7 +12,6 @@ const previewMeta = document.getElementById('preview-meta');
 const perPageSelect = document.getElementById('per-page');
 const keyVersionField = document.getElementById('key-version-field');
 const keyStatus = document.getElementById('key-status');
-const typstSnippet = document.getElementById('typst-snippet');
 const printArea = document.getElementById('print-area');
 
 let current = null; // { layout, svg, fill }
@@ -63,7 +62,6 @@ function update() {
   const tooBig = layout.width > LETTER.w - 2 * LETTER.margin || layout.height > LETTER.h - 2 * LETTER.margin;
   if (tooBig) previewMeta.textContent += ' · Too big for one letter page: use more columns.';
   previewMeta.classList.toggle('warn', tooBig);
-  typstSnippet.textContent = `#image("${baseName()}.svg", width: ${layout.width}mm)`;
   updatePerPage(layout);
   const query = configToParams(c);
   history.replaceState(null, '', `?${query}`);

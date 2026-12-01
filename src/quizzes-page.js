@@ -1,5 +1,6 @@
 import { quizzes, papers, persist, deleteAllData, makeQuiz } from './store.js';
 import { downloadBackup, restoreBackup, lastBackup, today } from './export.js';
+import { ymd, ymdhm } from './dates.js';
 import { keyFromScan } from './grade.js';
 import { scanImage } from './scan/index.js';
 import { loadPhoto } from './photo.js';
@@ -21,7 +22,7 @@ async function quizFromKey(res) {
   }
   const sheet = res.layout.config;
   const quiz = makeQuiz('', sheet);
-  quiz.title = `Quiz ${new Date().toLocaleDateString()}`;
+  quiz.title = `Quiz ${ymd()}`;
   const v = res.version?.status === 'ok' && quiz.versions.includes(res.version.marks[0]) ? res.version.marks[0] : quiz.versions[0];
   const { key, unclear } = keyFromScan(res, sheet.questions);
   quiz.key[v] = key;
@@ -53,7 +54,7 @@ const backupStatus = document.getElementById('backup-status');
 function showLastBackup() {
   const t = lastBackup();
   document.getElementById('last-backup').textContent = t
-    ? `Last backup: ${new Date(t).toLocaleString()}`
+    ? `Last backup: ${ymdhm(new Date(t))}`
     : 'Last backup: never';
 }
 showLastBackup();
@@ -112,7 +113,7 @@ for (const quiz of all) {
   const a = Object.assign(document.createElement('a'), { href: `quiz.html?id=${encodeURIComponent(quiz.id)}`, textContent: quiz.title });
   const meta = Object.assign(document.createElement('span'), {
     className: 'hint',
-    textContent: `${quiz.points.length} Q · ${n} paper${n === 1 ? '' : 's'} · ${new Date(quiz.createdAt).toLocaleDateString()}`,
+    textContent: `${quiz.points.length} Q · ${n} paper${n === 1 ? '' : 's'} · ${ymd(quiz.createdAt)}`,
   });
   const del = Object.assign(document.createElement('button'), { type: 'button', className: 'danger small', textContent: 'Delete' });
   del.addEventListener('click', async () => {

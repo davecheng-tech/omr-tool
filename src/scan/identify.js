@@ -10,7 +10,7 @@ import { computeLayout } from '../layout.js';
 import { cellU, decodeSheetId, ID_CELLS, ID_SPAN } from '../sheet-id.js';
 import { fitHomography, applyH } from './homography.js';
 import { sample } from './image.js';
-import { convexClockwise, sizeCheck, verify, minFitIdentified, MIN_ORIENT_IDENTIFIED } from './fiducials.js';
+import { convexClockwise, sizeCheck, verify } from './fiducials.js';
 
 const UNIT = [[0, 0], [1, 0], [1, 1], [0, 1]];
 const MAX_OTHERS = 80; // solid candidates considered as corners
@@ -95,7 +95,7 @@ function search(gray, cands, pairs, rings, solids, stats) {
         const set = sizeCheck(layout, ordered);
         if (set) stats.sized++;
         const diag = {};
-        const best = set && verify(gray, layout, set, diag, minFitIdentified, MIN_ORIENT_IDENTIFIED);
+        const best = set && verify(gray, layout, set, diag);
         if (set) stats.last = diag;
         if (best) return { layout, best };
       }
@@ -235,7 +235,7 @@ export function explainSet(gray, cands, ordered) {
     out.sized = Boolean(set);
     if (set) {
       const diag = {};
-      verify(gray, layout, set, diag, minFitIdentified, MIN_ORIENT_IDENTIFIED);
+      verify(gray, layout, set, diag);
       out.diag = diag;
     }
   }

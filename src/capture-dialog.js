@@ -3,7 +3,7 @@
 
 import { LiveScanner, listCameras, preferredCamera, cameraError, unlockSounds } from './camera.js';
 
-export function captureSheet({ fallback = null, prompt = '' } = {}) {
+export function captureSheet({ prompt = '' } = {}) {
   unlockSounds(); // must run during the click that called us
   const dlg = document.createElement('dialog');
   dlg.className = 'camera-dialog';
@@ -34,7 +34,6 @@ export function captureSheet({ fallback = null, prompt = '' } = {}) {
     const scanner = new LiveScanner({
       video: dlg.querySelector('video'),
       overlay: dlg.querySelector('canvas'),
-      fallback,
       onStatus: (text, tone) => { statusEl.textContent = text; statusEl.className = `cam-status${tone ? ` ${tone}` : ''}`; },
       onCapture: (px, res) => finish({ px, res }),
     });

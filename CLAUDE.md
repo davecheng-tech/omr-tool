@@ -51,7 +51,7 @@ answers, find what to re-teach).
   scanning. Fiducials: 4 corner squares, top-left one hollow ("ring") for
   orientation. Rows grouped in fives. **Printed sheets are frozen**: if any
   geometry constant changes, bump `LAYOUT_VERSION` and keep the old geometry
-  so stored quizzes keep reading old printouts. Footer prints e.g. `25Q · ABCDE · L1`.
+  so stored quizzes keep reading old printouts. Footer prints e.g. `25Q · ABCDE`.
 - `src/render-svg.js`: layout to SVG; optional filled key (answer-key cards);
   `parseKey()` accepts `CBDA…` or `1C 2B…`, `-` = blank.
 - `src/builder.js` + `index.html` + `styles.css`: the sheet builder. Settings
@@ -61,8 +61,9 @@ answers, find what to re-teach).
   (`src/sheet-id.js`: questions, choices, columns, versions, name box, layout
   version, CRC-5). Cells sit at fixed *fractions* of the BL–BR distance, so
   the scanner reads them via a unit-square homography before knowing the
-  card size. Footer text moved below the strip. L1 geometry kept for old
-  sheets (the user's s1–s5 test photos are L1).
+  card size. Footer text moved below the strip. **L1 (no strip) was dropped
+  entirely on 2026-12-01** at the user's request: only L2 exists; the
+  scanner always identifies from the strip (no settings fallback).
 - `src/params.js`: sheet settings <-> URL query, shared by builder and scanner.
 - `src/scan/`: the photo reader. DOM-free (RGBA in, result out) so it can
   move to a worker / live camera loop later. Plain JS, **no OpenCV** (the
@@ -87,9 +88,9 @@ answers, find what to re-teach).
     line between them (perspective-corrected pre-check) → top corners →
     read strip (cells must be crisp) → computeLayout → verify. Fit bar
     scales with px/mm (`minFitIdentified`): a chance match on a busy 12 MP
-    L1 photo once scored 0.10. Capped at `MAX_SETS` tries.
-  - `index.js`: `scanImage(rgba, { fallback })`: identify first; L1 sheets
-    need `fallback` (settings), tried at every layout version.
+    photo once scored 0.10. Orientation needs no check (strip only decodes
+    along the bottom edge). Capped at `MAX_SETS` tries.
+  - `index.js`: `scanImage(rgba)` → identify → measure → classify.
   - `rectify.js`: perspective-corrected crop (review view, name crop).
 - **Quizzes (step 3)**: `src/store.js` (IndexedDB `omr-tool` v1: `quizzes`,
   `papers` indexed by quizId; `persist()`), `src/grade.js` (pure; grades are
@@ -138,8 +139,9 @@ answers, find what to re-teach).
 - Camera requests ~1080p native (`resizeMode: none`, Chrome otherwise
   crops) and paces scans (200 ms searching, 500 ms waiting) for heat.
   Netlify deploy: `netlify.toml` (static, CSP/security headers, no-cache).
-- `scan.html` + `src/scan-page.js`: "Test scan" page (pick photos, see answers,
-  name crop, straightened sheet with rings). Takes the builder's URL params.
+- UI: pages share a "OMR TOOL [Sheets | Quizzes]" mode bar; copy is terse
+  (see memory). Dates are YYYY-MM-DD local (`src/dates.js`). README.md is
+  the coworker-facing intro; screenshot `docs/sheet-builder.png`.
 - `samples/`: a downloaded sheet SVG (16Q TEJ1O) used for the Typst test page.
 
 ## Testing the reader
@@ -148,8 +150,8 @@ No Node needed; tests run in the browser (or headless Chrome):
 
 ```
 python3 tests/serve.py          # static server on 127.0.0.1:8765 + POST /results
-tests/run.sh                    # all photos vs tests/expected.js
-tests/run.sh "only=s3&raw=1"    # per-bubble darkness/coverage numbers
+tests/run.sh                    # t1–t5 photos vs tests/expected.js
+tests/run.sh "only=t3&raw=1"    # per-bubble darkness/coverage numbers
 tests/run.sh "scale=0.3"        # simulate a low-res camera
 tests/run.sh "debug=1"          # overlay JPEGs in tests/out/
 ```
@@ -159,10 +161,10 @@ Simulated L2 sheets (render → fake photo → scan with no settings):
 misreads; unprintably tall cards are skipped). `tests/profile.html` times
 each scan stage. Don't chain many runs in one command: each takes ~1 min.
 
-Or open http://127.0.0.1:8765/tests/photos.html. `tests/scan-ui.html` feeds
-photos into `scan.html` for screenshots. Results 2026-12-01 at full res and at
-0.5/0.32/0.22 scale: 549 correct, 6–7 flagged, **0 wrong**, 0 failed;
-wrong-layout photos all rejected. ~0.3 s per 12 MP photo.
+Or open http://127.0.0.1:8765/tests/photos.html. With L1 dropped, the photo
+suite is the 15 t1–t5 L2 photos (587 correct, 18 flagged, 7 wrong = the
+known glare-on-pencil misses). The original s1–s5 calibration set (L1; 549
+correct, 0 wrong across 4 conditions × 4 scales) can no longer be read.
 
 ## The user's assessments repo
 

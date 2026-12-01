@@ -11,8 +11,8 @@
 </head>
 <body>
   <header class="app-header">
-    <nav class="app-nav"><a href="index.html" aria-current="page">Sheets</a><a href="quizzes.html">Quizzes</a></nav>
-    <h1>Bubble Sheets</h1>
+    <nav class="modebar" aria-label="Mode"><span class="brand">OMR TOOL</span><div class="modes"><a href="index.html" aria-current="page">Sheets</a><a href="quizzes.html">Quizzes</a></div></nav>
+    <h1 class="sr-only">Sheets</h1>
   </header>
 
   <main class="builder">
@@ -94,10 +94,6 @@
         <button type="button" id="btn-png">Download PNG (300 dpi)</button>
       </div>
 
-      <div class="typst">
-        <span>Typst:</span>
-        <code id="typst-snippet"></code>
-      </div>
     </form>
 
     <section class="preview-wrap" aria-label="Preview">

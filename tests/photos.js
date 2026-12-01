@@ -1,6 +1,6 @@
 import { computeLayout } from '../src/layout.js';
 import { scanImage } from '../src/scan/index.js';
-import { SHEETS, CONDITIONS, L2_SHEETS, L2_CONDITIONS } from './expected.js';
+import { SHEETS, CONDITIONS } from './expected.js';
 
 const params = new URLSearchParams(location.search);
 const only = params.get('only');
@@ -69,13 +69,9 @@ async function saveDebug(name, px, res) {
 
 const totals = { correct: 0, flagged: 0, wrong: 0, failed: 0 };
 
-const runs = [
-  ...Object.entries(SHEETS).map(([k, v]) => [k, v, CONDITIONS]),
-  ...Object.entries(L2_SHEETS).map(([k, v]) => [k, v, L2_CONDITIONS]),
-];
-for (const [sheet, spec, conditions] of runs) {
+for (const [sheet, spec] of Object.entries(SHEETS)) {
   const layout = computeLayout(spec.config);
-  for (const cond of conditions) {
+  for (const cond of CONDITIONS) {
     const name = `${sheet}-${cond}`;
     if (only && !name.startsWith(only)) continue;
     let px;
@@ -88,7 +84,7 @@ for (const [sheet, spec, conditions] of runs) {
     const t0 = performance.now();
     let res;
     try {
-      res = scanImage(px, spec.identify ? {} : { fallback: layout });
+      res = scanImage(px);
     } catch (err) {
       totals.failed++;
       log(`<span class="bad">${name}: ERROR ${err.message}\n${err.stack}</span>`);
@@ -126,10 +122,8 @@ for (const [sheet, spec, conditions] of runs) {
         issues.push(`<span class="flag">${label}: ${got.status} ${ans ?? '-'} (expected ${exp ?? '-'})</span>`);
       }
     };
-    // L1 sheets have no ID strip; reading one would be a false positive.
-    // L2 sheets must identify as exactly the printed settings.
-    if (!spec.identify && res.identified) { w++; issues.push('<span class="bad">identified an ID strip on an L1 sheet</span>'); }
-    if (spec.identify) {
+    // The ID strip must identify exactly the printed settings.
+    {
       const c = res.layout.config;
       const e = layout.config;
       if (c.questions !== e.questions || c.choiceSet !== e.choiceSet || c.versions !== e.versions || c.nameField !== e.nameField || res.layout.columns !== layout.columns) {
@@ -143,18 +137,6 @@ for (const [sheet, spec, conditions] of runs) {
     totals.flagged += f;
     totals.wrong += w;
     log(`${name}: ${c} correct, ${f} flagged, ${w} wrong  (${ms} ms, fit ${res.fit.toFixed(2)}) ${JSON.stringify(res.timings, (k, v) => (typeof v === "number" ? Math.round(v) : v))} ${JSON.stringify(res.idStats)}${issues.length ? '\n    ' + issues.join('\n    ') : ''}`);
-  }
-}
-// Wrong layout for the photo: must be rejected, never read.
-if (!only && !raw) {
-  for (const [photo, sheet] of [['s1-flat', 's4'], ['s4-flat', 's1'], ['s5-flat', 's1'], ['s1-angle', 's5']]) {
-    const res = scanImage(await loadPixels(`../test-photos/${photo}.jpg`), { fallback: computeLayout(SHEETS[sheet].config) });
-    if (res.ok) {
-      totals.wrong++;
-      log(`<span class="bad">${photo} read as ${sheet}: ACCEPTED (should be rejected) fit ${res.fit.toFixed(3)} size ${res.sizeErr.toFixed(2)}</span>`);
-    } else {
-      log(`${photo} read as ${sheet}: rejected (${res.reason})`);
-    }
   }
 }
 log(`\nTOTAL ${totals.correct} correct, ${totals.flagged} flagged, ${totals.wrong} wrong, ${totals.failed} photos failed`);
