@@ -63,7 +63,8 @@
         <div class="segmented" id="key-versions"></div>
         <label class="field inline"><span>Paste</span><input id="key-paste" type="text" spellcheck="false" autocapitalize="characters" placeholder="CBDA… or 1C 2C+D 3B/D"></label>
         <button type="button" id="key-apply">Apply</button>
-        <label class="button file-button">Scan key sheet…<input id="key-scan" type="file" accept="image/*"></label>
+        <button type="button" id="key-cam">Scan key with camera…</button>
+        <label class="button file-button">Key from photo…<input id="key-scan" type="file" accept="image/*"></label>
       </div>
       <p class="hint">Tap the answer’s letter. If an answer needs several bubbles, tap them all (C then D = <code>C+D</code>). To accept other answers too, add them in the box after a slash: <code>C / D</code> accepts either; <code>C / C+D</code> accepts C alone or C and D. Changes re-grade every paper instantly.</p>
       <p class="hint" id="key-status"></p>
@@ -93,6 +94,7 @@
     <div class="camera-head">
       <label class="field inline"><span>Camera</span><select id="cam-select"></select></label>
       <label class="field check"><input type="checkbox" id="cam-auto" checked><span>Auto-capture</span></label>
+      <label class="field check"><input type="checkbox" id="cam-sound" checked><span>Sound</span></label>
       <button type="button" id="cam-capture">Capture now</button>
       <button type="button" id="cam-close" class="primary">Done</button>
     </div>
@@ -102,7 +104,7 @@
     </div>
     <p class="cam-status" id="cam-status" role="status" aria-live="polite"></p>
     <div class="cam-last" id="cam-last"></div>
-    <p class="hint cam-tip">Tips: fill most of the frame with the card, keep all four corner squares in view, and avoid overhead light reflecting off the sheet (tilt it slightly). On a Mac, an iPhone can be the camera (Continuity Camera; “Desk View” looks straight down at the desk).</p>
+    <p class="hint cam-tip">Sounds: rising double blip = saved, next sheet; single low tone = saved, but check it later; low buzz = not saved. Tips: fill most of the frame with the card, keep all four corner squares in view, and avoid overhead light reflecting off the sheet (tilt it slightly). On a Mac, an iPhone can be the camera (Continuity Camera; “Desk View” looks straight down at the desk).</p>
   </dialog>
 
   <script type="module" src="src/quiz-page.js"></script>

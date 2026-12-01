@@ -205,8 +205,7 @@ export class LiveScanner {
     this.state = 'wait';
     this.collect = null;
     this.history = [];
-    beep();
-    this.onCapture?.(frame.px, frame.res);
+    this.onCapture?.(frame.px, frame.res); // the page plays the sound once it knows the outcome
   }
 
   // ── Overlay ────────────────────────────────────────────────────────────
@@ -252,17 +251,42 @@ function differs(a, b) {
   return n ? d / n : 1;
 }
 
+// ── Sounds ───────────────────────────────────────────────────────────────
+// Browsers only allow audio started from a user action, so call
+// unlockSounds() from a click (e.g. opening the camera).
+
 let audio = null;
-function beep() {
+export let soundOn = true;
+export function setSound(on) { soundOn = on; }
+
+export function unlockSounds() {
   try {
     audio ??= new AudioContext();
-    const o = audio.createOscillator();
-    const g = audio.createGain();
-    o.frequency.value = 880;
-    g.gain.setValueAtTime(0.15, audio.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.15);
-    o.connect(g).connect(audio.destination);
-    o.start();
-    o.stop(audio.currentTime + 0.16);
+    if (audio.state === 'suspended') audio.resume();
   } catch { /* no audio: fine */ }
+}
+
+const TONES = {
+  ok: [[880, 0, 0.07], [1320, 0.09, 0.09]],     // rising double blip: saved, move on
+  check: [[520, 0, 0.22]],                        // single lower tone: saved, needs a look
+  error: [[200, 0, 0.12], [200, 0.16, 0.12]],     // low double buzz: not saved
+};
+
+export function playSound(kind) {
+  if (!soundOn || !audio) return;
+  try {
+    const t0 = audio.currentTime + 0.01;
+    for (const [freq, at, len] of TONES[kind] ?? TONES.ok) {
+      const o = audio.createOscillator();
+      const g = audio.createGain();
+      o.type = kind === 'error' ? 'square' : 'sine';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t0 + at);
+      g.gain.exponentialRampToValueAtTime(kind === 'error' ? 0.08 : 0.25, t0 + at + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + len);
+      o.connect(g).connect(audio.destination);
+      o.start(t0 + at);
+      o.stop(t0 + at + len + 0.02);
+    }
+  } catch { /* ignore */ }
 }

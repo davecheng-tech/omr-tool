@@ -28,8 +28,36 @@
       await new Promise((r) => frame.addEventListener('load', r, { once: true }));
       const doc = frame.contentDocument;
       frame.contentWindow.confirm = () => true;
-      await wait(() => doc.getElementById('cam-open'), 10000);
+      const errs = [];
+      frame.contentWindow.addEventListener('error', (e) => errs.push(e.message));
+      frame.contentWindow.addEventListener('unhandledrejection', (e) => errs.push(String(e.reason?.stack ?? e.reason)));
+      window.__errs = errs;
+      // Record tones (frequencies) the page asks for: no speakers headless.
+      const tones = [];
+      window.__tones = tones;
+      const AC = frame.contentWindow.AudioContext.prototype;
+      const orig = AC.createOscillator;
+      AC.createOscillator = function () { const o = orig.call(this); queueMicrotask(() => tones.push(o.frequency.value)); return o; };
+      // The page is ready once its script has filled in the quiz title.
+      await wait(() => doc.getElementById('quiz-title')?.value, 10000);
 
+      if (new URLSearchParams(location.search).get('mode') === 'key') {
+        // Key with the camera: Answer key tab -> Scan key with camera.
+        doc.querySelector('[data-tab="key"]').click();
+        doc.getElementById('key-cam').click();
+        const ktrail = [];
+        const ok = await wait(() => {
+          const st = `${doc.getElementById('camera').open ? 'open' : 'closed'}: ${doc.getElementById('cam-status').textContent} / key: ${doc.getElementById('key-status').textContent}`;
+          if (ktrail[ktrail.length - 1] !== st) ktrail.push(st);
+          return /read \d+ of/.test(doc.getElementById('key-status').textContent);
+        }, 30000);
+        out.push('trail:\n  ' + ktrail.join('\n  '));
+        out.push(`key via camera: ${ok ? doc.getElementById('key-status').textContent.replace('Undo', '').trim() : 'TIMEOUT: ' + doc.getElementById('cam-status').textContent}`);
+        out.push(`camera dialog closed: ${!doc.getElementById('camera').open}; page errors: ${window.__errs.join(' | ') || 'none'}; tones: ${window.__tones.join(',') || 'none'}`);
+        const kq = await quizzes.get(quiz.id);
+        out.push(`key A: ${kq.key.A.map((a) => a.join('/') || '-').join(' ')}`);
+        throw Object.assign(new Error('done'), { done: true });
+      }
       // Key from the photographed key sheet.
       doc.querySelector('[data-tab="key"]').click();
       const dt = new DataTransfer();
@@ -59,6 +87,7 @@
       await sleep(500);
       const list = (await papers.byQuiz(quiz.id)).sort((a, b) => a.createdAt - b.createdAt);
       const { gradePaper, needsReview } = await import('../src/grade.js');
+      out.push(`tones: ${window.__tones.join(',') || 'none'}`);
       out.push(`papers: ${list.length}`);
       for (const p of list) {
         const g = gradePaper(q, p);
@@ -66,7 +95,7 @@
       }
       out.push(`quiz: ${quiz.id}`);
     } catch (e) {
-      out.push(`ERROR ${e.message}\n${e.stack}`);
+      if (!e.done) out.push(`ERROR ${e.message}\n${e.stack}`);
     }
     await fetch('/results', { method: 'POST', body: out.join('\n') });
   </script>

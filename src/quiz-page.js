@@ -7,7 +7,7 @@ import { gradePaper, needsReview, unclearCount, paperVersion, expectsCombo, resp
 import { loadPhoto, toJpeg, nextFrame } from './photo.js';
 import { analyze, responseList } from './analysis.js';
 import { scoresCsv, itemAnalysisCsv, downloadBackup, download, slug, today } from './export.js';
-import { LiveScanner, listCameras, preferredCamera, cameraError } from './camera.js';
+import { LiveScanner, listCameras, preferredCamera, cameraError, unlockSounds, playSound, setSound } from './camera.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -458,11 +458,23 @@ $('key-scan').addEventListener('change', async (e) => {
     showKeyStatus(REASONS[res.reason] ?? res.reason);
     return;
   }
+  await keyFromScan(res);
+});
+
+$('key-cam').addEventListener('click', () => openCamera('key'));
+
+// Fills a version's key from a scanned key sheet. Returns false if skipped.
+async function keyFromScan(res) {
+  const problem = sheetProblem(res);
+  if (problem) {
+    showKeyStatus(problem);
+    return false;
+  }
   // A bubbled version on the key sheet picks which key it fills.
   const v = res.version?.status === 'ok' && quiz.versions.includes(res.version.marks[0]) ? res.version.marks[0] : keyVersion;
   if (!confirmReplace(v)) {
     showKeyStatus('Key sheet not used.');
-    return;
+    return false;
   }
   let nUnclear = 0;
   for (const k of [...unclear]) if (k.startsWith(`${v}:`)) unclear.delete(k);
@@ -476,7 +488,9 @@ $('key-scan').addEventListener('change', async (e) => {
   const got = newKey.filter((a) => a.length).length;
   await replaceKey(v, newKey, `Version ${v}: read ${got} of ${N} answers from the key sheet` +
     (nUnclear ? `; ${nUnclear} unclear, left blank and highlighted below: tap the right answer.` : '.'));
-});
+  return true;
+}
+
 
 // ── Results: stats and item analysis ────────────────────────────────────
 
@@ -588,9 +602,17 @@ function camStatus(text, tone = '') {
   $('cam-status').className = `cam-status${tone ? ` ${tone}` : ''}`;
 }
 
-$('cam-open').addEventListener('click', async () => {
+let camMode = 'papers'; // or 'key': capture one key sheet, then close
+
+$('cam-open').addEventListener('click', () => openCamera('papers'));
+
+async function openCamera(mode) {
+  unlockSounds(); // must happen during the click
+  camMode = mode;
   camSaved = 0;
-  $('cam-last').replaceChildren();
+  $('cam-last').replaceChildren(mode === 'key'
+    ? Object.assign(document.createElement('strong'), { textContent: `Show the answer key sheet${quiz.versions.length > 1 ? ' (bubble its version)' : ''}.` })
+    : '');
   camDialog.showModal();
   scanner = new LiveScanner({
     video: $('cam-video'),
@@ -605,7 +627,7 @@ $('cam-open').addEventListener('click', async () => {
   } catch (err) {
     camStatus(cameraError(err), 'warn');
   }
-});
+}
 
 // Starts the saved/preferred camera; labels only appear after permission,
 // so the list is filled after the first start.
@@ -634,17 +656,31 @@ $('cam-select').addEventListener('change', async (e) => {
   }
 });
 $('cam-auto').addEventListener('change', (e) => { if (scanner) scanner.auto = e.target.checked; });
+try { $('cam-sound').checked = localStorage.getItem('omr-tool:sound') !== 'off'; } catch { /* ignore */ }
+setSound($('cam-sound').checked);
+$('cam-sound').addEventListener('change', (e) => {
+  setSound(e.target.checked);
+  try { localStorage.setItem('omr-tool:sound', e.target.checked ? 'on' : 'off'); } catch { /* ignore */ }
+  if (e.target.checked) playSound('ok');
+});
 $('cam-capture').addEventListener('click', () => scanner?.captureNow());
 $('cam-close').addEventListener('click', () => camDialog.close());
 camDialog.addEventListener('close', () => {
   scanner?.stop();
   scanner = null;
-  renderPapers();
+  if (camMode === 'papers') renderPapers();
 });
 
 async function onCameraCapture(px, res) {
+  if (camMode === 'key') {
+    camDialog.close();
+    const used = await keyFromScan(res);
+    playSound(used ? (unclear.size ? 'check' : 'ok') : 'error');
+    return;
+  }
   const problem = sheetProblem(res);
   if (problem) {
+    playSound('error');
     camStatus(`Not saved: ${problem}`, 'warn');
     return;
   }
@@ -662,13 +698,14 @@ async function onCameraCapture(px, res) {
     Object.assign(document.createElement('span'), { className: check ? 'warn-text' : 'hint', textContent: check ? `${check} to check` : 'clear' }),
   );
   $('cam-last').replaceChildren(card, Object.assign(document.createElement('span'), { className: 'hint', textContent: `${camSaved} saved this session` }));
-  const unclear = unclearCount(paper, quiz);
+  const nUnclear = unclearCount(paper, quiz);
   const noVersion = g.score == null;
+  playSound(nUnclear || noVersion ? 'check' : 'ok');
   camStatus(
-    unclear ? `Saved, with ${unclear} unclear mark${unclear === 1 ? '' : 's'} (glare?). Review later, or tilt the sheet and it can be rescanned.`
+    nUnclear ? `Saved, with ${nUnclear} unclear mark${nUnclear === 1 ? '' : 's'} (glare?). Review later, or tilt the sheet and it can be rescanned.`
       : noVersion ? 'Saved. No version bubbled: set it in review.'
         : 'Saved. Show the next sheet.',
-    unclear || noVersion ? 'warn' : 'ok',
+    nUnclear || noVersion ? 'warn' : 'ok',
   );
 }
 
