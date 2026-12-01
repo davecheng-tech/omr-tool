@@ -12,7 +12,8 @@ Camera access and ES modules need `http://localhost` or HTTPS, not `file://`:
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-Then open http://127.0.0.1:8765/
+Then open http://127.0.0.1:8765/ (sheet builder) or http://127.0.0.1:8765/scan.html
+(read photos of filled sheets; the builder's **Scan** link carries the sheet settings over).
 
 ## Privacy design
 
@@ -27,6 +28,19 @@ Then open http://127.0.0.1:8765/
   or sheets already printed will stop scanning.
 - `src/render-svg.js`: layout to SVG, with optional filled answer key.
 - `src/builder.js`: the sheet builder page.
+- `src/scan/`: the photo reader (plain JS, no dependencies): corner squares →
+  perspective correction → bubble darkness → answers, with unclear marks
+  flagged for review rather than guessed.
+- `scan.html`, `src/scan-page.js`: the scanner page.
+
+## Tests
+
+```
+python3 tests/serve.py   # then open http://127.0.0.1:8765/tests/photos.html
+tests/run.sh             # or headless: prints the report
+```
+
+Photos go in `test-photos/`; expected answers in `tests/expected.js`.
 
 ## Typst
 
@@ -41,7 +55,7 @@ Scaling it down works for scanning, but smaller bubbles are harder for students 
 ## Roadmap
 
 1. ~~Sheet builder (printable, SVG/PNG, answer-key cards)~~
-2. Read still photos: fiducials → perspective correction → bubble darkness
+2. ~~Read still photos: fiducials → perspective correction → bubble darkness~~
 3. Quizzes, keys (versions, points, multiple accepted answers), grading, review/override
 4. Item analysis and stats
 5. Live camera capture (works with Continuity Camera on a Mac), offline install, backup/export

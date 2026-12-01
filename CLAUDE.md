@@ -1,7 +1,8 @@
 # omr-tool: context and handoff notes
 
-Read this first. It captures decisions made in the first working session
-(2026-11-30) so work can continue on any machine.
+Read this first. It captures decisions made in working sessions
+(2026-11-30: sheet builder; 2026-12-01: photo reader) so work can continue
+on any machine.
 
 ## Why this exists
 
@@ -55,7 +56,47 @@ answers, find what to re-teach).
   `parseKey()` accepts `CBDA…` or `1C 2B…`, `-` = blank.
 - `src/builder.js` + `index.html` + `styles.css`: the sheet builder. Settings
   round-trip through URL params (`title, q, c, cols, v, name`).
+- `src/params.js`: sheet settings <-> URL query, shared by builder and scanner.
+- `src/scan/`: the photo reader. DOM-free (RGBA in, result out) so it can
+  move to a worker / live camera loop later. Plain JS, **no OpenCV** (the
+  first plan said OpenCV.js; switched for size, CSP, which would need
+  `'wasm-unsafe-eval'` for WASM, and auditability. The user agreed to keep
+  plain JS for now and benchmark against OpenCV.js later; only `fiducials.js`
+  would change).
+  - `fiducials.js`: adaptive threshold → blobs → square-shaped candidates →
+    pick TL (hollow) + 3 others using predicted distances → homography.
+    Each candidate set is verified by `bubbleFit` (contrast of printed bubble
+    outlines where the homography puts them). Correct sheets score 0.42–0.6,
+    a wrong layout ~0.1; `MIN_FIT = 0.2`. This also rejects photos scanned
+    with the wrong sheet settings.
+  - `read.js`: per bubble, search ±1.2 mm for the printed outline, median-
+    smooth the shifts over 16 mm (paper curl), then darkness inside r·0.68
+    relative to the 80th-percentile paper just outside the bubble.
+  - `classify.js`: normalise per sheet (blank = median of each question's
+    lightest bubble; filled = 75th pct of each question's darkest), then
+    `ok | blank | multiple | ambiguous`. Rule: **never confidently wrong**;
+    doubtful → flag for review. Thresholds in `THRESHOLDS`.
+  - `rectify.js`: perspective-corrected crop (review view, name crop).
+- `scan.html` + `src/scan-page.js`: scanner page (pick photos, see answers,
+  name crop, straightened sheet with rings). Takes the builder's URL params.
 - `samples/`: a downloaded sheet SVG (16Q TEJ1O) used for the Typst test page.
+
+## Testing the reader
+
+No Node needed; tests run in the browser (or headless Chrome):
+
+```
+python3 tests/serve.py          # static server on 127.0.0.1:8765 + POST /results
+tests/run.sh                    # all photos vs tests/expected.js
+tests/run.sh "only=s3&raw=1"    # per-bubble darkness/coverage numbers
+tests/run.sh "scale=0.3"        # simulate a low-res camera
+tests/run.sh "debug=1"          # overlay JPEGs in tests/out/
+```
+
+Or open http://127.0.0.1:8765/tests/photos.html. `tests/scan-ui.html` feeds
+photos into `scan.html` for screenshots. Results 2026-12-01 at full res and at
+0.5/0.32/0.22 scale: 549 correct, 6–7 flagged, **0 wrong**, 0 failed;
+wrong-layout photos all rejected. ~0.3 s per 12 MP photo.
 
 ## The user's assessments repo
 
@@ -65,34 +106,41 @@ machine): Typst sources. Cards are embedded as images, e.g.
 of a content page, so the scanner must tolerate scale and surrounding content.
 SVG export from the builder drops in directly (verified with typst 0.14).
 
-## Next step: step 2, reading still photos
+## Test photos
 
-Plan: OpenCV.js (vendored locally, no CDN) → find the 4 fiducial squares
-(filled quads; the ring one sets orientation) → homography to layout mm →
-sample mean darkness inside each bubble relative to the sheet's own blank
-bubbles → decide filled / blank / multiple / ambiguous (flag for review).
-Refine each bubble position locally to absorb paper curl.
-
-The user is printing and filling a test set; photos go in `test-photos/`
-(JPEG, not HEIC). Expected answers are implied by the fill patterns:
+`test-photos/` (JPEG, fake names; **local only, never committed**: gitignored, ~85 MB). Ground truth is
+`tests/expected.js`. Note on s3: the plan said Q7 blank, but the printed sheet
+has Q7 = B filled, so expected uses B. Photo conditions per sheet: flat,
+angle, uneven (shadow/glare), rotated 180°. Sheet s6 (16Q card embedded in a
+Typst page at 120 mm) is not photographed yet.
 
 | Sheet | Config | Fill |
 |---|---|---|
-| s1 | 25Q A–E, ver A–B | cycle A,B,C,D,E…; dark pencil; version A |
-| s2 | 25Q A–E, ver A–B | cycle E,D,C,B,A…; pen Q1–12, light pencil Q13–25; some sloppy fills/check marks; version B |
-| s3 | 25Q A–E, ver A–B | cycle A–E except: Q3, Q7 blank; Q5 A+C double; Q10 B erased, E filled; Q14 X'd out then another filled; stray line + doodle; version blank (exceptions also written on back) |
-| s4 | 50Q A–E, ver A–D | cycle A–E; version C |
-| s5 | 10Q T/F | T,F,T,F… |
+| s1 | 25Q A–E, ver A–B, title "OMR Test 25Q" | cycle A–E; dark pencil; version A (lightly filled) |
+| s2 | same | cycle E–A; pen Q1–12, light pencil Q13–25, check marks, circled; version B |
+| s3 | same | cycle A–E except Q3 blank, Q5 A+C, Q10 B erased → E, Q14 C X'd → D, stray line Q20, doodles; no version |
+| s4 | 50Q A–E, ver A–D, "OMR Test 50Q" | cycle A–E; version C |
+| s5 | 10Q T/F, no versions, "OMR Test TF" | T,F,T,F… |
 | s6 | 16Q embedded in a Typst quiz page at height 120mm | TEJ1O key: C B D A C D C E B B E A C D A B |
 
-Photo conditions per sheet: flat/top-down, angled 20–30°, uneven lighting or
-shadow, rotated 180° (and one sideways). Names like `s3-angle.jpg`.
+Known flags (expected, need teacher review): s1 version bubble half-filled
+under glare; s3 Q14 X'd-out C reads as dark as the filled D (`multiple`);
+one very light pencil mark on s2.
+
+## Next step: step 3
+
+Quizzes + keys + grading + review/override, IndexedDB storage. Review UI can
+build on `scan-page.js`'s straightened view (bubble positions are in
+`result.measured.*.bubbles[].mm`). Also still open for step 2: an s6 photo
+(embedded card), HEIC handling on Chrome (Safari decodes it natively).
 
 ## Roadmap
 
 1. ~~Sheet builder~~
-2. Read still photos (above)
+2. ~~Read still photos~~ (s6 embedded-card photo still to test)
 3. Quizzes + keys + grading + review/override, IndexedDB storage
 4. Item analysis + stats
-5. Live camera capture, PWA/offline install, backup/export
+5. Live camera capture, PWA/offline install, backup/export. Measure
+   per-frame speed; good point to benchmark the plain-JS reader against
+   OpenCV.js using the test harness
 6. (Later) Multi-page PDF import for copier scans

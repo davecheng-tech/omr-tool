@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Scan UI Smoke Test</title>
+  <style>body { margin: 0; } iframe { width: 100%; height: 100vh; border: 0; }</style>
+</head>
+<body>
+  <!-- Loads scan.html and feeds it test photos, e.g. ?photos=s3-flat,s5-angle -->
+  <iframe id="f" src="../scan.html?title=OMR+Test+25Q&q=25&c=ABCDE&v=2"></iframe>
+  <script type="module">
+    const params = new URLSearchParams(location.search);
+    const frame = document.getElementById('f');
+    if (params.has('sheet')) frame.src = `../scan.html?${params.get('sheet')}`;
+    await new Promise((r) => frame.addEventListener('load', r, { once: true }));
+    const names = (params.get('photos') ?? 's3-flat').split(',');
+    const dt = new DataTransfer();
+    for (const n of names) {
+      const blob = await (await fetch(`../test-photos/${n}.jpg`)).blob();
+      dt.items.add(new File([blob], `${n}.jpg`, { type: 'image/jpeg' }));
+    }
+    const doc = frame.contentDocument;
+    const input = doc.getElementById('photos');
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change'));
+    if (params.has('open')) {
+      const wait = () => doc.querySelector('.review') ?? new Promise((r) => setTimeout(() => r(wait()), 100));
+      const d = await wait();
+      d.open = true;
+    }
+  </script>
+</body>
+</html>

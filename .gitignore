@@ -1,3 +1,7 @@
 .DS_Store
 *.HEIC
 *.heic
+tests/out/
+# Test photos stay local (real handwriting, large files). Keep the folder.
+test-photos/*
+!test-photos/.gitkeep

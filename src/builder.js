@@ -1,5 +1,6 @@
 import { computeLayout, CHOICE_SETS, VERSION_LABELS } from './layout.js';
 import { renderSVG, parseKey } from './render-svg.js';
+import { configToParams } from './params.js';
 
 const LETTER = { w: 215.9, h: 279.4, margin: 10 };
 const PRINT_GAP = 4;
@@ -12,6 +13,7 @@ const keyVersionField = document.getElementById('key-version-field');
 const keyStatus = document.getElementById('key-status');
 const typstSnippet = document.getElementById('typst-snippet');
 const printArea = document.getElementById('print-area');
+const scanLink = document.getElementById('nav-scan');
 
 let current = null; // { layout, svg, fill }
 
@@ -54,7 +56,9 @@ function update() {
     `${layout.width.toFixed(1)} × ${layout.height.toFixed(1)} mm`;
   typstSnippet.textContent = `#image("${baseName()}.svg", width: ${layout.width}mm)`;
   updatePerPage(layout);
-  history.replaceState(null, '', `?${toParams(c)}`);
+  const query = configToParams(c);
+  history.replaceState(null, '', `?${query}`);
+  scanLink.href = `scan.html?${query}`;
 }
 
 function readFill(layout) {
@@ -144,17 +148,6 @@ function download(blob, filename) {
   a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
-
-function toParams(c) {
-  const p = new URLSearchParams();
-  if (c.title) p.set('title', c.title);
-  p.set('q', c.questions);
-  p.set('c', c.choiceSet);
-  if (c.columns !== 'auto') p.set('cols', c.columns);
-  if (c.versions) p.set('v', c.versions);
-  if (!c.nameField) p.set('name', '0');
-  return p.toString();
 }
 
 function applyParams(p) {
