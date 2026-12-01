@@ -318,9 +318,21 @@ button.link { border: 0; background: none; padding: 0; color: var(--accent); tex
 .camera-head .field.check { align-self: center; padding: 0; }
 .camera-head #cam-close { margin-left: auto; }
 #cam-select { max-width: 260px; }
-.camera-view { position: relative; background: #000; }
-.camera-view video { display: block; width: 100%; max-height: 66vh; object-fit: contain; }
-.camera-view canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.camera-view { height: 62vh; background: #000; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.cam-frame { position: relative; width: 100%; height: 100%; }
+.cam-frame video { display: block; width: 100%; height: 100%; object-fit: fill; }
+.cam-frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* Phones: full-screen camera, controls compact, status always visible. */
+@media (max-width: 760px) {
+  .camera-dialog[open] { display: flex; flex-direction: column; width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  .camera-head { gap: 6px 10px; padding: calc(8px + env(safe-area-inset-top)) 12px 8px; }
+  .camera-head .field.inline > span { display: none; }
+  .camera-head button { padding: 6px 12px; }
+  .camera-view { height: auto; flex: 1; min-height: 0; }
+  .cam-status { padding: 6px 12px; }
+  .cam-last { padding: 0 12px calc(8px + env(safe-area-inset-bottom)); }
+  .name-thumb { height: 32px; }
+}
 .cam-status { margin: 0; padding: 10px 14px; font-weight: 600; }
 .cam-status.ok { color: var(--good); }
 .cam-status.warn { color: var(--warn); }

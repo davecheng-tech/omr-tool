@@ -7,6 +7,13 @@
 // capture -> wait (until the sheet leaves, or a different sheet appears).
 
 const MAX_SIDE = 2048;          // frames are downscaled to this for scanning
+// Heat/battery: 1080p is plenty (a card filling the frame gets 8+ px/mm),
+// and scanning is paced rather than run flat out.
+// resizeMode none: take a native camera mode rather than letting the browser
+// crop/scale to the ideal (Chrome crops otherwise, which can cut off a card).
+const IDEAL = { width: { ideal: 1920 }, height: { ideal: 1080 }, resizeMode: { ideal: 'none' } };
+const SEARCH_MS = 200;          // min time between scans while looking/steadying
+const WAIT_MS = 500;            // ...while waiting for the sheet to be swapped
 const STEADY_FRAMES = 2;        // consecutive detections that must agree
 const STEADY_MOVE = 0.02;       // max corner movement between them (x frame diagonal)
 const COLLECT_MS = 2000;        // look for a cleaner frame for up to this long
@@ -63,15 +70,16 @@ export class LiveScanner {
 
   async start(deviceId) {
     this.stop(false);
-    const video = deviceId
-      ? { deviceId: { exact: deviceId }, width: { ideal: 3840 }, height: { ideal: 2160 } }
-      : { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } };
+    const video = deviceId ? { deviceId: { exact: deviceId }, ...IDEAL } : { facingMode: { ideal: 'environment' }, ...IDEAL };
     this.stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
     const track = this.stream.getVideoTracks()[0];
     this.deviceId = track.getSettings().deviceId ?? deviceId ?? null;
     try { if (this.deviceId) localStorage.setItem(DEVICE_KEY, this.deviceId); } catch { /* ignore */ }
     this.video.srcObject = this.stream;
     await this.video.play();
+    this.fit();
+    this.onResize ??= () => this.fit();
+    window.addEventListener('resize', this.onResize);
     this.running = true;
     this.reset('search');
     this.status('Looking for a sheet…');
@@ -80,7 +88,23 @@ export class LiveScanner {
     return { label: track.label, width: s.width, height: s.height };
   }
 
+  // Sizes the video box to the camera's aspect ratio inside the available
+  // area, so the overlay (same box) lines up exactly. iOS Safari doesn't
+  // reliably letterbox <video> with object-fit, so no letterboxing at all.
+  fit() {
+    const frame = this.video.parentElement;
+    const view = frame?.parentElement;
+    const { videoWidth: vw, videoHeight: vh } = this.video;
+    if (!view || !vw || !vh) return;
+    const aw = view.clientWidth;
+    const ah = view.clientHeight;
+    const w = Math.min(aw, ah * (vw / vh));
+    frame.style.width = `${Math.floor(w)}px`;
+    frame.style.height = `${Math.floor(w * (vh / vw))}px`;
+  }
+
   stop(terminate = true) {
+    if (this.onResize) window.removeEventListener('resize', this.onResize);
     this.running = false;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
@@ -96,10 +120,12 @@ export class LiveScanner {
   tick() {
     if (!this.running) return;
     const next = () => (this.video.requestVideoFrameCallback ? this.video.requestVideoFrameCallback(() => this.tick()) : setTimeout(() => this.tick(), 60));
-    if (this.busy || document.hidden || !this.video.videoWidth) {
+    const gap = this.state === 'wait' ? WAIT_MS : this.state === 'collect' ? 0 : SEARCH_MS;
+    if (this.busy || document.hidden || !this.video.videoWidth || performance.now() - (this.lastScan ?? 0) < gap) {
       next();
       return;
     }
+    this.lastScan = performance.now();
     const px = this.grab();
     const id = ++this.seq;
     this.pending.set(id, px);
@@ -211,6 +237,7 @@ export class LiveScanner {
   // ── Overlay ────────────────────────────────────────────────────────────
 
   drawOverlay(px, res) {
+    this.fit();
     const cv = this.overlay;
     const rect = this.video.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
@@ -219,11 +246,10 @@ export class LiveScanner {
     const ctx = cv.getContext('2d');
     ctx.clearRect(0, 0, cv.width, cv.height);
     if (!res.ok || !res.corners) return;
-    // object-fit: contain mapping from frame pixels to the element.
-    const s = Math.min(cv.width / px.width, cv.height / px.height);
-    const ox = (cv.width - px.width * s) / 2;
-    const oy = (cv.height - px.height * s) / 2;
-    const pts = ['tl', 'tr', 'br', 'bl'].map((k) => res.corners[k]).map(([x, y]) => [ox + x * s, oy + y * s]);
+    // The box has the frame's aspect ratio (see fit), so one scale fits all.
+    const sx = cv.width / px.width;
+    const sy = cv.height / px.height;
+    const pts = ['tl', 'tr', 'br', 'bl'].map((k) => res.corners[k]).map(([x, y]) => [x * sx, y * sy]);
     ctx.lineWidth = 4 * dpr;
     ctx.strokeStyle = this.state === 'wait' ? '#22c55e' : '#facc15';
     ctx.beginPath();
@@ -261,8 +287,15 @@ export function setSound(on) { soundOn = on; }
 
 export function unlockSounds() {
   try {
-    audio ??= new AudioContext();
-    if (audio.state === 'suspended') audio.resume();
+    // iOS: play through the silent switch, like media rather than ringer.
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state !== 'running') audio.resume();
+    // iOS only unlocks audio once something actually plays during the tap.
+    const src = audio.createBufferSource();
+    src.buffer = audio.createBuffer(1, 1, 22050);
+    src.connect(audio.destination);
+    src.start(0);
   } catch { /* no audio: fine */ }
 }
 
@@ -274,6 +307,12 @@ const TONES = {
 
 export function playSound(kind) {
   if (!soundOn || !audio) return;
+  // Starting the camera can suspend/interrupt audio on iOS; wake it first.
+  if (audio.state !== 'running') audio.resume().then(() => tones(kind), () => {});
+  else tones(kind);
+}
+
+function tones(kind) {
   try {
     const t0 = audio.currentTime + 0.01;
     for (const [freq, at, len] of TONES[kind] ?? TONES.ok) {

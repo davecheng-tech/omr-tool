@@ -95,8 +95,10 @@
       <button type="button" id="cam-close" class="primary">Done</button>
     </div>
     <div class="camera-view">
-      <video id="cam-video" playsinline muted autoplay></video>
-      <canvas id="cam-overlay" aria-hidden="true"></canvas>
+      <div class="cam-frame">
+        <video id="cam-video" playsinline muted autoplay></video>
+        <canvas id="cam-overlay" aria-hidden="true"></canvas>
+      </div>
     </div>
     <p class="cam-status" id="cam-status" role="status" aria-live="polite"></p>
     <div class="cam-last" id="cam-last"></div>
