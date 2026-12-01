@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- No network access after load: the app can't send data anywhere. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; connect-src 'none'; form-action 'none'">
+  <title>Quizzes</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <nav class="app-nav"><a href="index.html">Sheets</a><a href="quizzes.html" aria-current="page">Quizzes</a></nav>
+    <h1>Quizzes</h1>
+    <p class="sub">Answer keys, scanned papers and scores are stored only in this browser on this device.</p>
+  </header>
+  <main class="quiz-main">
+    <p><a class="button primary" href="index.html">New quiz…</a> <span class="hint">Design the sheet, then choose “Create quiz”.</span></p>
+    <ul class="quiz-list" id="quiz-list"></ul>
+    <p class="hint" id="quiz-empty" hidden>No quizzes yet.</p>
+    <p class="hint" id="storage-note"></p>
+  </main>
+  <script type="module" src="src/quizzes-page.js"></script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Quiz End-to-End</title>
+  <style>body { margin: 0; } iframe { width: 100%; height: 100vh; border: 0; }</style>
+</head>
+<body>
+  <!-- Creates a quiz for the t1 sheet, scans real photos into it through the
+       quiz page, overrides one answer, and posts a report. ?shot=1 stops
+       after the scans (for screenshots); ?review=1 leaves the review open. -->
+  <iframe id="f"></iframe>
+  <script type="module">
+    import { computeLayout } from '../src/layout.js';
+    import { quizzes, makeQuiz } from '../src/store.js';
+    import { CARDS } from './print/cards.js';
+    const p = new URLSearchParams(location.search);
+    const out = [];
+    const report = () => fetch('/results', { method: 'POST', body: out.join('\n') });
+    const wait = async (fn, ms = 60000) => {
+      const t = Date.now();
+      for (;;) { const v = fn(); if (v) return v; if (Date.now() - t > ms) throw new Error('timeout'); await new Promise((r) => setTimeout(r, 100)); }
+    };
+    try {
+      const card = CARDS.t1;
+      const quiz = makeQuiz('E2E T1 quiz', computeLayout(card.config).config);
+      for (const v of quiz.versions) quiz.key[v] = card.answers.map((a) => (a ? [a] : []));
+      quiz.key.B[0] = ['A', 'B']; // multiple accepted answers on version B, Q1
+      quiz.points[24] = 2;        // Q25 worth 2
+      await quizzes.put(quiz);
+
+      const frame = document.getElementById('f');
+      frame.src = `../quiz.html?id=${quiz.id}`;
+      await new Promise((r) => frame.addEventListener('load', r, { once: true }));
+      const doc = frame.contentDocument;
+      await wait(() => doc.getElementById('scan-input'));
+      const dt = new DataTransfer();
+      for (const n of ['t1-flat', 't1-angled', 't1-far', 't3-flat']) {
+        const blob = await (await fetch(`../test-photos/${n}.jpg`)).blob();
+        dt.items.add(new File([blob], `${n}.jpg`, { type: 'image/jpeg' }));
+      }
+      const input = doc.getElementById('scan-input');
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change'));
+      await wait(() => /Added 4/.test(doc.getElementById('scan-status').textContent), 120000);
+      const rows = [...doc.querySelectorAll('#papers tbody tr')];
+      out.push(`quiz: ${quiz.id}`);
+      out.push(`papers: ${rows.length}`);
+      for (const r of rows) out.push('  ' + [...r.cells].slice(1).map((c) => c.textContent).join(' | '));
+      out.push(`errors: ${[...doc.querySelectorAll('.scan-error-line')].map((e) => e.textContent).join(' / ')}`);
+      if (!p.has('shot')) {
+        // Override: open the first (newest) paper, tap Q1's E bubble, read score.
+        rows[0].click();
+        await wait(() => doc.getElementById('review').open);
+        const before = doc.getElementById('rv-score').textContent;
+        const ring = doc.querySelectorAll('#rv-sheet circle')[4]; // Q1, choice E
+        ring.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await wait(() => doc.getElementById('rv-score').textContent !== before);
+        out.push(`override Q1 -> E: ${before} -> ${doc.getElementById('rv-score').textContent}`);
+        if (!p.has('review')) doc.getElementById('rv-close').click();
+        const { papers } = await import('../src/store.js');
+        const stored = await papers.byQuiz(quiz.id);
+        out.push(`stored papers: ${stored.length}; overridden answer saved: ${stored.some((x) => x.statuses[0] === 'override' && x.answers[0][0] === 'E')}`);
+      }
+    } catch (e) {
+      out.push(`ERROR ${e.message}\n${e.stack}`);
+    }
+    await report();
+  </script>
+</body>
+</html>

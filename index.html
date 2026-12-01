@@ -11,7 +11,7 @@
 </head>
 <body>
   <header class="app-header">
-    <nav class="app-nav"><a href="index.html" aria-current="page">Sheets</a><a href="scan.html" id="nav-scan">Scan</a></nav>
+    <nav class="app-nav"><a href="index.html" aria-current="page">Sheets</a><a href="quizzes.html">Quizzes</a><a href="scan.html" id="nav-scan">Test scan</a></nav>
     <h1>Bubble Sheets</h1>
     <p class="sub">Design a sheet, print it or drop it into Typst. Nothing leaves this device.</p>
   </header>
@@ -81,7 +81,10 @@
       </details>
 
       <div class="actions">
-        <button type="button" id="btn-print" class="primary">Print…</button>
+        <button type="button" id="btn-quiz" class="primary">Create quiz with this sheet</button>
+      </div>
+      <div class="actions">
+        <button type="button" id="btn-print">Print…</button>
         <label class="field inline">
           <span>Per page</span>
           <select name="perPage" id="per-page"></select>

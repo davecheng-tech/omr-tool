@@ -1,6 +1,7 @@
 import { computeLayout, CHOICE_SETS, VERSION_LABELS } from './layout.js';
 import { renderSVG, parseKey } from './render-svg.js';
 import { configToParams } from './params.js';
+import { quizzes, makeQuiz } from './store.js';
 
 const LETTER = { w: 215.9, h: 279.4, margin: 10 };
 const PRINT_GAP = 4;
@@ -24,6 +25,12 @@ form.addEventListener('change', update);
 update();
 
 document.getElementById('btn-print').addEventListener('click', printSheets);
+document.getElementById('btn-quiz').addEventListener('click', async () => {
+  const c = current.layout.config;
+  const quiz = makeQuiz(c.title, { ...c, title: '' });
+  await quizzes.put(quiz);
+  location.href = `quiz.html?id=${encodeURIComponent(quiz.id)}`;
+});
 document.getElementById('btn-svg').addEventListener('click', () => {
   download(new Blob([current.svg], { type: 'image/svg+xml' }), `${baseName()}.svg`);
 });

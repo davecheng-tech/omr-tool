@@ -91,7 +91,19 @@ answers, find what to re-teach).
   - `index.js`: `scanImage(rgba, { fallback })`: identify first; L1 sheets
     need `fallback` (settings), tried at every layout version.
   - `rectify.js`: perspective-corrected crop (review view, name crop).
-- `scan.html` + `src/scan-page.js`: scanner page (pick photos, see answers,
+- **Quizzes (step 3)**: `src/store.js` (IndexedDB `omr-tool` v1: `quizzes`,
+  `papers` indexed by quizId; `persist()`), `src/grade.js` (pure; grades are
+  recomputed from stored answers, so key edits/overrides apply instantly;
+  >1 mark = wrong; unkeyed question = unscored; points per question;
+  multiple accepted answers), `src/photo.js` (file → pixels, JPEG).
+  `quizzes.html` lists quizzes; builder's "Create quiz with this sheet"
+  makes one. `quiz.html?id=` (+ `&paper=` / `&tab=key`): scan papers (any
+  sheet with same choices and ≥ the quiz's questions), papers list (name
+  crop from the stored straightened image, score, version, flags), review
+  dialog (tap bubble = set/clear answer, tap version bubble), key editor
+  (tap, paste, or scan a key sheet; its version bubble picks the key).
+  Paper stores the straightened card JPEG (6 px/mm) + measured bubble mm.
+- `scan.html` + `src/scan-page.js`: "Test scan" page (pick photos, see answers,
   name crop, straightened sheet with rings). Takes the builder's URL params.
 - `samples/`: a downloaded sheet SVG (16Q TEJ1O) used for the Typst test page.
 
@@ -163,16 +175,19 @@ blank is flagged. Tried and rejected: "letter hidden" speckle test (flagged
 many true blanks). Ideas: live-camera glare detection/warning, combining two
 frames, photo guidance (avoid overhead light reflecting off the sheet).
 
-## Next step: step 3
+## Next step: step 4
 
-Quizzes + keys + grading + review/override, IndexedDB storage. The scanner
-page's L2 flow is loaded without errors but not yet tried by the user.
+Item analysis (% correct, choice frequencies, discrimination upper/lower 27%,
+points) and stats (min/max/mean/median/SD) on the quiz page. Step 3 is
+verified end to end by `PAGE=quiz-e2e tests/run.sh` (creates a t1 quiz,
+scans t1 photos + a wrong sheet, overrides an answer). Not yet done: CSV
+export/backup (step 5), duplicate-scan detection, typed student names.
 
 ## Roadmap
 
 1. ~~Sheet builder~~
 2. ~~Read still photos~~ (s6 embedded-card photo still to test)
-3. Quizzes + keys + grading + review/override, IndexedDB storage
+3. ~~Quizzes + keys + grading + review/override, IndexedDB storage~~
 4. Item analysis + stats
 5. Live camera capture, PWA/offline install, backup/export. Measure
    per-frame speed; good point to benchmark the plain-JS reader against

@@ -1,0 +1,378 @@
+import { computeLayout } from './layout.js';
+import { parseKey } from './render-svg.js';
+import { configToParams } from './params.js';
+import { scanImage } from './scan/index.js';
+import { rectify } from './scan/rectify.js';
+import { quizzes, papers, newId, persist, IMAGE_PX_PER_MM } from './store.js';
+import { gradePaper, needsReview, paperVersion } from './grade.js';
+import { loadPhoto, toJpeg, nextFrame } from './photo.js';
+
+const $ = (id) => document.getElementById(id);
+const SVG = 'http://www.w3.org/2000/svg';
+
+const quizId = new URLSearchParams(location.search).get('id');
+let quiz = quizId ? await quizzes.get(quizId) : null;
+if (!quiz) {
+  document.querySelector('main').innerHTML = '<p class="hint">Quiz not found. <a href="quizzes.html">All quizzes</a></p>';
+  throw new Error('quiz not found');
+}
+persist();
+const layout = computeLayout(quiz.sheet);
+const N = quiz.points.length;
+let list = []; // papers, newest first
+let keyVersion = quiz.versions[0];
+const imageUrls = new Map(); // paper id -> object URL
+
+// ── Header and tabs ─────────────────────────────────────────────────────
+
+const titleInput = $('quiz-title');
+titleInput.value = quiz.title;
+document.title = quiz.title;
+titleInput.addEventListener('change', async () => {
+  quiz.title = titleInput.value.trim() || 'Untitled quiz';
+  document.title = quiz.title;
+  await saveQuiz();
+});
+
+function renderMeta() {
+  const c = layout.config;
+  const sheet = `${c.questions} Q · ${layout.choices.join('')}${c.versions ? ` · versions ${quiz.versions.join('')}` : ''}`;
+  $('quiz-meta').innerHTML = '';
+  $('quiz-meta').append(
+    `${sheet} · ${list.length} paper${list.length === 1 ? '' : 's'} · `,
+    Object.assign(document.createElement('a'), { href: `index.html?${configToParams({ ...c, title: quiz.title })}`, textContent: 'Print sheets' }),
+  );
+}
+
+for (const tab of document.querySelectorAll('[role="tab"]')) {
+  tab.addEventListener('click', () => showTab(tab.dataset.tab));
+}
+function showTab(name) {
+  for (const t of document.querySelectorAll('[role="tab"]')) t.setAttribute('aria-selected', String(t.dataset.tab === name));
+  $('tab-papers').hidden = name !== 'papers';
+  $('tab-key').hidden = name !== 'key';
+  if (name === 'key') renderKey();
+  else renderPapers();
+}
+
+async function saveQuiz() {
+  await quizzes.put(quiz);
+}
+
+// ── Scanning papers ─────────────────────────────────────────────────────
+
+const REASONS = {
+  'corner-squares-not-found': 'Couldn’t find the four corner squares. Get the whole card in the photo.',
+  'sheet-not-identified': 'Couldn’t read the sheet’s ID strip (the small marks between the bottom corner squares). Retake the photo.',
+  'corner-squares-not-matched': 'Couldn’t read this sheet. Retake the photo with the whole card in view.',
+};
+
+$('scan-input').addEventListener('change', async (e) => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  $('scan-errors').replaceChildren();
+  for (const [i, file] of files.entries()) {
+    $('scan-status').textContent = `Reading ${i + 1} of ${files.length}…`;
+    await nextFrame();
+    try {
+      const paper = await scanPaper(file);
+      if (paper) {
+        await papers.put(paper);
+        list.unshift(paper);
+        renderPapers();
+      }
+    } catch (err) {
+      scanError(file.name, `Couldn’t open this image (${err.message}).`);
+    }
+  }
+  $('scan-status').textContent = files.length ? `Added ${files.length} photo${files.length === 1 ? '' : 's'}.` : '';
+});
+
+async function scanPaper(file) {
+  const px = await loadPhoto(file);
+  const res = scanImage(px, { fallback: layout });
+  if (!res.ok) return scanError(file.name, REASONS[res.reason] ?? res.reason);
+  const got = res.layout.config;
+  // Any sheet with the same choices and at least as many questions works.
+  if (got.choiceSet !== layout.config.choiceSet || got.questions < N) {
+    return scanError(file.name, `This is a ${got.questions}-question ${got.choiceSet} sheet; this quiz needs ${N} questions, ${layout.config.choiceSet}.`);
+  }
+  const image = await toJpeg(rectify(px, res.H, res.layout, IMAGE_PX_PER_MM));
+  return {
+    id: newId(),
+    quizId: quiz.id,
+    createdAt: Date.now(),
+    source: file.name,
+    sheet: got,
+    version: res.version?.marks.length === 1 ? res.version.marks[0] : null,
+    versionStatus: res.version?.status ?? null,
+    answers: res.questions.map((q) => q.marks),
+    statuses: res.questions.map((q) => q.status),
+    bubbleMm: res.measured.questions.map((q) => q.bubbles.map((b) => b.mm.map(round1))),
+    versionMm: res.measured.version.map((b) => b.mm.map(round1)),
+    image,
+    label: '',
+  };
+}
+
+function scanError(name, message) {
+  const p = document.createElement('p');
+  p.className = 'scan-error-line';
+  p.textContent = `${name}: ${message}`;
+  $('scan-errors').append(p);
+  return null;
+}
+
+const round1 = (v) => Math.round(v * 10) / 10;
+
+// ── Papers list ─────────────────────────────────────────────────────────
+
+function imageUrl(paper) {
+  if (!imageUrls.has(paper.id)) imageUrls.set(paper.id, URL.createObjectURL(paper.image));
+  return imageUrls.get(paper.id);
+}
+
+function renderPapers() {
+  renderMeta();
+  const keyed = quiz.versions.some((v) => quiz.key[v].some((a) => a.length));
+  $('key-warning').hidden = keyed || !list.length;
+  $('papers-empty').hidden = list.length > 0;
+  $('papers').hidden = list.length === 0;
+  const body = $('papers').tBodies[0];
+  body.replaceChildren();
+  for (const paper of list) {
+    const g = gradePaper(quiz, paper);
+    const check = needsReview(paper, quiz);
+    const tr = document.createElement('tr');
+    tr.tabIndex = 0;
+    tr.addEventListener('click', () => openReview(paper.id));
+    tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') openReview(paper.id); });
+    const nameTd = document.createElement('td');
+    nameTd.append(nameCrop(paper));
+    if (paper.label) nameTd.append(Object.assign(document.createElement('div'), { className: 'paper-label', textContent: paper.label }));
+    const pct = g.max ? `${Math.round((100 * g.score) / g.max)}%` : '–';
+    tr.append(
+      nameTd,
+      cell(g.score == null ? '?' : `${g.score} / ${g.max}`),
+      cell(g.score == null ? '–' : pct),
+      cell(paperVersion(quiz, paper) ?? (quiz.versions.length > 1 ? 'missing' : '')),
+      cell(check ? `${check} to check` : '', check ? 'warn-text' : ''),
+    );
+    body.append(tr);
+  }
+}
+
+function cell(text, cls = '') {
+  const td = document.createElement('td');
+  td.textContent = text;
+  if (cls) td.className = cls;
+  return td;
+}
+
+// The name box, cut from the stored straightened image.
+function nameCrop(paper) {
+  const pl = computeLayout(paper.sheet);
+  const box = pl.nameBox ?? { x: 0, y: 0, w: pl.width, h: 12 };
+  const k = IMAGE_PX_PER_MM;
+  const cv = document.createElement('canvas');
+  cv.className = 'name-thumb';
+  cv.width = Math.round((box.w + 2) * k);
+  cv.height = Math.round((box.h + 1.2) * k);
+  const img = new Image();
+  img.onload = () => cv.getContext('2d').drawImage(img, (box.x - 1) * k, (box.y - 0.6) * k, cv.width, cv.height, 0, 0, cv.width, cv.height);
+  img.src = imageUrl(paper);
+  return cv;
+}
+
+// ── Review / override ───────────────────────────────────────────────────
+
+const dialog = $('review');
+let current = null;
+
+function openReview(id) {
+  current = list.find((p) => p.id === id);
+  renderReview();
+  if (!dialog.open) dialog.showModal();
+}
+
+$('rv-close').addEventListener('click', () => dialog.close());
+dialog.addEventListener('close', renderPapers);
+$('rv-prev').addEventListener('click', () => step(-1));
+$('rv-next').addEventListener('click', () => step(1));
+function step(d) {
+  const i = list.indexOf(current) + d;
+  if (i >= 0 && i < list.length) openReview(list[i].id);
+}
+$('rv-label').addEventListener('change', async () => {
+  current.label = $('rv-label').value.trim();
+  await papers.put(current);
+});
+$('rv-delete').addEventListener('click', async () => {
+  if (!confirm('Delete this paper and its image from this device?')) return;
+  await papers.delete(current.id);
+  list = list.filter((p) => p !== current);
+  dialog.close();
+});
+
+function renderReview() {
+  const paper = current;
+  const pl = computeLayout(paper.sheet);
+  const g = gradePaper(quiz, paper);
+  const i = list.indexOf(paper);
+  $('rv-score').textContent = g.score == null ? 'Version missing: tap a version bubble' : `${g.score} / ${g.max}`;
+  $('rv-meta').textContent = `Paper ${i + 1} of ${list.length} · ${paper.source}`;
+  $('rv-prev').disabled = i <= 0;
+  $('rv-next').disabled = i >= list.length - 1;
+  $('rv-label').value = paper.label ?? '';
+
+  // Straightened sheet with tappable rings over every bubble.
+  const wrap = document.createElement('div');
+  wrap.className = 'sheet-wrap';
+  const img = Object.assign(document.createElement('img'), { src: imageUrl(paper), alt: 'Straightened answer sheet' });
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${pl.width} ${pl.height}`);
+  const r = pl.bubbleRadius + 0.55;
+  for (let q = 0; q < N; q++) {
+    const item = g.items[q];
+    pl.questions[q].bubbles.forEach((b, j) => {
+      const [x, y] = paper.bubbleMm[q]?.[j] ?? [b.x, b.y];
+      const marked = paper.answers[q].includes(b.choice);
+      const isKey = item?.accepted.includes(b.choice);
+      const c = document.createElementNS(SVG, 'circle');
+      c.setAttribute('cx', x);
+      c.setAttribute('cy', y);
+      c.setAttribute('r', r);
+      c.setAttribute('class', `ring${marked ? (item ? (item.correct ? ' good' : ' bad') : ' marked') : ''}${!marked && isKey ? ' key' : ''}${flagged(paper.statuses[q]) ? ' flag' : ''}`);
+      c.addEventListener('click', () => setAnswer(q, b.choice));
+      svg.append(c);
+    });
+  }
+  pl.versionBubbles.forEach((b, j) => {
+    const [x, y] = paper.versionMm[j] ?? [b.x, b.y];
+    const c = document.createElementNS(SVG, 'circle');
+    c.setAttribute('cx', x);
+    c.setAttribute('cy', y);
+    c.setAttribute('r', r);
+    c.setAttribute('class', `ring${paper.version === b.choice ? ' marked' : ''}${quiz.versions.length > 1 && !paperVersion(quiz, paper) ? ' flag' : ''}`);
+    c.addEventListener('click', () => setVersion(b.choice));
+    svg.append(c);
+  });
+  wrap.append(img, svg);
+  $('rv-sheet').replaceChildren(wrap);
+
+  const ol = $('rv-answers');
+  ol.replaceChildren();
+  for (let q = 0; q < N; q++) {
+    const item = g.items[q];
+    const li = document.createElement('li');
+    const st = paper.statuses[q];
+    li.className = `ans ${flagged(st) ? 'ans-ambiguous' : ''}`;
+    const v = Object.assign(document.createElement('span'), { className: 'ans-v', textContent: paper.answers[q].join('+') || '–' });
+    if (item?.possible) v.classList.add(item.correct ? 'good-text' : 'bad-text');
+    li.append(Object.assign(document.createElement('span'), { className: 'ans-n', textContent: String(q + 1) }), v);
+    if (flagged(st)) li.title = st === 'multiple' ? 'More than one mark' : 'Unclear mark';
+    ol.append(li);
+  }
+}
+
+const flagged = (s) => s === 'ambiguous' || s === 'multiple';
+
+async function setAnswer(q, choice) {
+  const was = current.answers[q];
+  current.answers[q] = was.length === 1 && was[0] === choice ? [] : [choice];
+  current.statuses[q] = 'override';
+  await papers.put(current);
+  renderReview();
+}
+
+async function setVersion(choice) {
+  current.version = current.version === choice ? null : choice;
+  current.versionStatus = 'override';
+  await papers.put(current);
+  renderReview();
+}
+
+// ── Answer key ──────────────────────────────────────────────────────────
+
+function renderKey() {
+  const seg = $('key-versions');
+  seg.hidden = quiz.versions.length < 2;
+  seg.replaceChildren(...quiz.versions.map((v) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: `Version ${v}` });
+    b.setAttribute('aria-pressed', String(v === keyVersion));
+    b.addEventListener('click', () => { keyVersion = v; renderKey(); });
+    return b;
+  }));
+
+  const key = quiz.key[keyVersion];
+  const grid = $('key-grid');
+  grid.replaceChildren();
+  for (let q = 0; q < N; q++) {
+    const row = document.createElement('div');
+    row.className = 'key-row';
+    row.append(Object.assign(document.createElement('span'), { className: 'ans-n', textContent: String(q + 1) }));
+    for (const choice of layout.choices) {
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: 'key-bubble', textContent: choice });
+      b.setAttribute('aria-pressed', String(key[q].includes(choice)));
+      b.setAttribute('aria-label', `Question ${q + 1} ${choice}`);
+      b.addEventListener('click', async () => {
+        key[q] = key[q].includes(choice) ? key[q].filter((c) => c !== choice) : [...key[q], choice].sort();
+        b.setAttribute('aria-pressed', String(key[q].includes(choice)));
+        await saveQuiz();
+      });
+      row.append(b);
+    }
+    const pts = Object.assign(document.createElement('input'), { type: 'number', min: 0, step: 0.5, value: quiz.points[q], className: 'key-points' });
+    pts.setAttribute('aria-label', `Question ${q + 1} points`);
+    pts.addEventListener('change', async () => {
+      quiz.points[q] = Math.max(0, Number(pts.value) || 0);
+      await saveQuiz();
+    });
+    row.append(pts, Object.assign(document.createElement('span'), { className: 'hint', textContent: 'pt' }));
+    grid.append(row);
+  }
+}
+
+$('key-apply').addEventListener('click', async () => {
+  const answers = parseKey($('key-paste').value, layout.choices, N);
+  quiz.key[keyVersion] = answers.map((a) => (a ? [a] : []));
+  await saveQuiz();
+  $('key-status').textContent = `Version ${keyVersion}: ${answers.filter(Boolean).length} of ${N} answers set.`;
+  renderKey();
+});
+
+$('key-scan').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  $('key-status').textContent = 'Reading key sheet…';
+  await nextFrame();
+  const res = scanImage(await loadPhoto(file), { fallback: layout });
+  if (!res.ok) {
+    $('key-status').textContent = REASONS[res.reason] ?? res.reason;
+    return;
+  }
+  // A bubbled version on the key sheet picks which key it fills.
+  const v = res.version?.status === 'ok' && quiz.versions.includes(res.version.marks[0]) ? res.version.marks[0] : keyVersion;
+  keyVersion = v;
+  let unclear = 0;
+  quiz.key[v] = Array.from({ length: N }, (_, q) => {
+    const r = res.questions[q];
+    if (!r) return [];
+    if (r.status === 'ambiguous') unclear++;
+    return r.status === 'ok' || r.status === 'multiple' ? [...r.marks] : [];
+  });
+  await saveQuiz();
+  $('key-status').textContent = `Version ${v}: read ${quiz.key[v].filter((a) => a.length).length} of ${N} answers from the key sheet` +
+    (unclear ? `; ${unclear} unclear, left blank: please check them.` : '.');
+  renderKey();
+});
+
+// ── Start ───────────────────────────────────────────────────────────────
+
+list = (await papers.byQuiz(quiz.id)).sort((a, b) => b.createdAt - a.createdAt);
+renderPapers();
+// quiz.html?id=…&paper=… opens that paper's review (also: &tab=key).
+const params = new URLSearchParams(location.search);
+if (params.get('tab') === 'key') showTab('key');
+if (params.has('paper') && list.some((p) => p.id === params.get('paper'))) openReview(params.get('paper'));

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- No network access after load: the app can't send data anywhere. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; connect-src 'none'; form-action 'none'">
+  <title>Quiz</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <nav class="app-nav"><a href="index.html">Sheets</a><a href="quizzes.html" aria-current="page">Quizzes</a></nav>
+    <input id="quiz-title" class="title-input" type="text" maxlength="80" aria-label="Quiz title">
+    <p class="sub" id="quiz-meta"></p>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="papers" aria-selected="true">Papers</button>
+      <button type="button" role="tab" data-tab="key" aria-selected="false">Answer key</button>
+    </div>
+  </header>
+
+  <main class="quiz-main">
+    <section id="tab-papers" class="tab-panel">
+      <div class="toolbar">
+        <label class="button primary file-button">Scan papers…<input id="scan-input" type="file" accept="image/*" multiple></label>
+        <span class="hint" id="scan-status"></span>
+      </div>
+      <p class="hint" id="key-warning" hidden>No answer key yet: scores appear once you enter one (Answer key tab).</p>
+      <div id="scan-errors"></div>
+      <table class="papers" id="papers">
+        <thead><tr><th>Name</th><th>Score</th><th>%</th><th>Version</th><th>Check</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="hint" id="papers-empty">No papers yet. Photograph filled sheets (any angle; all four corner squares in view) and add them here.</p>
+    </section>
+
+    <section id="tab-key" class="tab-panel" hidden>
+      <div class="toolbar">
+        <div class="segmented" id="key-versions"></div>
+        <label class="field inline"><span>Paste</span><input id="key-paste" type="text" spellcheck="false" autocapitalize="characters" placeholder="CBDA… or 1C 2B…"></label>
+        <button type="button" id="key-apply">Apply</button>
+        <label class="button file-button">Scan key sheet…<input id="key-scan" type="file" accept="image/*"></label>
+      </div>
+      <p class="hint" id="key-status">Tap the correct choice for each question. Tap more than one to accept several answers. Changes re-grade every paper instantly.</p>
+      <div class="key-grid" id="key-grid"></div>
+    </section>
+  </main>
+
+  <dialog id="review" class="review-dialog">
+    <div class="review-head">
+      <button type="button" id="rv-prev" aria-label="Previous paper">‹</button>
+      <div class="review-title"><strong id="rv-score"></strong> <span class="hint" id="rv-meta"></span></div>
+      <button type="button" id="rv-next" aria-label="Next paper">›</button>
+      <button type="button" id="rv-close">Done</button>
+    </div>
+    <div class="review-body">
+      <div class="review-sheet" id="rv-sheet"></div>
+      <div class="review-side">
+        <label class="field"><span>Label (optional, stays on this device)</span><input id="rv-label" type="text" maxlength="60"></label>
+        <p class="hint">Tap a bubble on the sheet to change the answer; tap it again to clear. Green = correct, red = wrong, dashed = the key's answer.</p>
+        <ol class="answers" id="rv-answers"></ol>
+        <button type="button" id="rv-delete" class="danger">Delete this paper</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="src/quiz-page.js"></script>
+</body>
+</html>
