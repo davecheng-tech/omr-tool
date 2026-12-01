@@ -1,0 +1,20 @@
+# Static site, no build step: Netlify serves the repo as-is.
+[build]
+  publish = "."
+  command = ""
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    # Same policy as the pages' <meta> CSP, plus what only a header can set.
+    Content-Security-Policy = "default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'none'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
+    Permissions-Policy = "camera=(self), microphone=(), geolocation=()"
+    Referrer-Policy = "no-referrer"
+    X-Content-Type-Options = "nosniff"
+    X-Robots-Tag = "noindex, nofollow"
+    # Always revalidate, so a new deploy reaches every device on next load.
+    Cache-Control = "no-cache"
+
+
+# tests/ pages are for local use (python3 tests/serve.py); the CSP above
+# blocks their fixture fetches here, which is fine.
