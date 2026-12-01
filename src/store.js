@@ -77,3 +77,17 @@ export function makeQuiz(title, sheet) {
     points: Array(sheet.questions).fill(1),
   };
 }
+
+// Deletes every quiz, key, paper and image stored by this app in this
+// browser. Irreversible.
+export async function deleteAllData() {
+  const db = await open();
+  db.close();
+  opening = null;
+  await new Promise((resolve, reject) => {
+    const req = indexedDB.deleteDatabase(DB_NAME);
+    req.onsuccess = resolve;
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => reject(new Error('Close the app’s other tabs, then try again.'));
+  });
+}
