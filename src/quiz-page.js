@@ -689,7 +689,7 @@ async function onCameraCapture(px, res) {
   card.append(
     nameCrop(paper),
     Object.assign(document.createElement('strong'), { textContent: g.score == null ? 'version?' : `${g.score} / ${g.max}` }),
-    Object.assign(document.createElement('span'), { className: check ? 'warn-text' : 'hint', textContent: check ? `${check} to check` : 'clear' }),
+    Object.assign(document.createElement('span'), { className: 'warn-text', textContent: check ? `${check} to check` : '' }),
   );
   $('cam-last').replaceChildren(card, Object.assign(document.createElement('span'), { className: 'hint', textContent: `${camSaved} saved this session` }));
   const nUnclear = unclearCount(paper, quiz);
