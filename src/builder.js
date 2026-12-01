@@ -54,6 +54,9 @@ function update() {
   previewMeta.textContent =
     `${c.questions} questions · ${layout.choices.join('')} · ${layout.columns} col · ` +
     `${layout.width.toFixed(1)} × ${layout.height.toFixed(1)} mm`;
+  const tooBig = layout.width > LETTER.w - 2 * LETTER.margin || layout.height > LETTER.h - 2 * LETTER.margin;
+  if (tooBig) previewMeta.textContent += ' · Too big for one letter page: use more columns.';
+  previewMeta.classList.toggle('warn', tooBig);
   typstSnippet.textContent = `#image("${baseName()}.svg", width: ${layout.width}mm)`;
   updatePerPage(layout);
   const query = configToParams(c);

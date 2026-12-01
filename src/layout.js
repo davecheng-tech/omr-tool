@@ -12,7 +12,9 @@
 // below changes, bump LAYOUT_VERSION and keep the old constants reachable so
 // stored quizzes keep scanning against the sheets that were actually printed.
 
-export const LAYOUT_VERSION = 1;
+import { encodeSheetId, cellU, ID_SPAN } from './sheet-id.js';
+
+export const LAYOUT_VERSION = 2;
 
 export const CHOICE_SETS = {
   ABCDE: ['A', 'B', 'C', 'D', 'E'],
@@ -47,6 +49,18 @@ const GEOMETRY = {
     bottom: 11,       // last bubble edge -> card bottom (holds footer + fiducials)
   },
 };
+// v2: the title row is always reserved (a title is cosmetic, so one printed
+// stack fits any quiz), and a sheet-ID strip sits between the bottom
+// fiducials with the footer text below it.
+GEOMETRY[2] = {
+  ...GEOMETRY[1],
+  titleAlways: true,
+  idStrip: { h: 2.4, maxW: 2, fill: 0.6 }, // cell height, max width (mm), width / pitch
+  footerSize: 2.2,
+  footerBaseline: 1.4, // above the card bottom
+};
+
+export const LAYOUT_VERSIONS = Object.keys(GEOMETRY).map(Number);
 
 export function autoColumns(n) {
   if (n <= 15) return 1;
@@ -67,7 +81,7 @@ export function normalizeConfig(config = {}) {
     : clampInt(config.columns, 1, 4, 'auto');
   const versions = clampInt(config.versions, 0, VERSION_LABELS.length, 0);
   return {
-    layoutVersion: GEOMETRY[config.layoutVersion] ? config.layoutVersion : LAYOUT_VERSION,
+    layoutVersion: GEOMETRY[config.layoutVersion] ? Number(config.layoutVersion) : LAYOUT_VERSION,
     title: String(config.title ?? '').slice(0, 80),
     questions,
     choiceSet,
@@ -98,8 +112,8 @@ export function computeLayout(rawConfig) {
   let y = g.margin;
 
   let title = null;
-  if (config.title) {
-    title = { text: config.title, x: innerX, y: y + 4, size: 4 };
+  if (config.title || g.titleAlways) {
+    if (config.title) title = { text: config.title, x: innerX, y: y + 4, size: 4 };
     y += g.titleH;
   }
 
@@ -158,9 +172,19 @@ export function computeLayout(rawConfig) {
   const footer = {
     text: `${config.questions}Q · ${choices.join('')} · L${config.layoutVersion}`,
     x: width / 2,
-    y: height - g.margin - 1.6,
-    size: 2.4,
+    y: g.footerBaseline ? height - g.footerBaseline : height - g.margin - 1.6,
+    size: g.footerSize ?? 2.4,
   };
+
+  let idCells = null;
+  if (g.idStrip) {
+    const bits = encodeSheetId(config, cols);
+    const x0 = fiducials.bl.cx;
+    const span = fiducials.br.cx - x0;
+    const pitch = (span * (ID_SPAN[1] - ID_SPAN[0])) / bits.length;
+    const w = Math.min(g.idStrip.maxW, pitch * g.idStrip.fill);
+    idCells = bits.map((bit, i) => ({ bit, x: x0 + cellU(i) * span - w / 2, y: fiducials.bl.cy - g.idStrip.h / 2, w, h: g.idStrip.h }));
+  }
 
   return {
     config,
@@ -179,6 +203,7 @@ export function computeLayout(rawConfig) {
     versionBubbles,
     questions,
     footer,
+    idCells,
   };
 }
 

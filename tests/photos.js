@@ -82,7 +82,14 @@ for (const [sheet, spec] of Object.entries(SHEETS)) {
       continue;
     }
     const t0 = performance.now();
-    const res = scanImage(px, layout);
+    let res;
+    try {
+      res = scanImage(px, { fallback: layout });
+    } catch (err) {
+      totals.failed++;
+      log(`<span class="bad">${name}: ERROR ${err.message}\n${err.stack}</span>`);
+      continue;
+    }
     const ms = Math.round(performance.now() - t0);
     if (debug) await saveDebug(name, px, res);
     if (!res.ok) {
@@ -115,18 +122,20 @@ for (const [sheet, spec] of Object.entries(SHEETS)) {
         issues.push(`<span class="flag">${label}: ${got.status} ${ans ?? '-'} (expected ${exp ?? '-'})</span>`);
       }
     };
+    // L1 sheets have no ID strip; reading one would be a false positive.
+    if (res.identified) { w++; issues.push('<span class="bad">identified an ID strip on an L1 sheet</span>'); }
     res.questions.forEach((q, i) => check(`Q${q.n}`, q, spec.answers[i]));
     if (layout.versionBubbles.length) check('version', res.version, spec.version);
     totals.correct += c;
     totals.flagged += f;
     totals.wrong += w;
-    log(`${name}: ${c} correct, ${f} flagged, ${w} wrong  (${ms} ms, fit ${res.fit.toFixed(2)})${issues.length ? '\n    ' + issues.join('\n    ') : ''}`);
+    log(`${name}: ${c} correct, ${f} flagged, ${w} wrong  (${ms} ms, fit ${res.fit.toFixed(2)}) ${JSON.stringify(res.timings, (k, v) => (typeof v === "number" ? Math.round(v) : v))} ${JSON.stringify(res.idStats)}${issues.length ? '\n    ' + issues.join('\n    ') : ''}`);
   }
 }
 // Wrong layout for the photo: must be rejected, never read.
 if (!only && !raw) {
   for (const [photo, sheet] of [['s1-flat', 's4'], ['s4-flat', 's1'], ['s5-flat', 's1'], ['s1-angle', 's5']]) {
-    const res = scanImage(await loadPixels(`../test-photos/${photo}.jpg`), computeLayout(SHEETS[sheet].config));
+    const res = scanImage(await loadPixels(`../test-photos/${photo}.jpg`), { fallback: computeLayout(SHEETS[sheet].config) });
     if (res.ok) {
       totals.wrong++;
       log(`<span class="bad">${photo} read as ${sheet}: ACCEPTED (should be rejected) fit ${res.fit.toFixed(3)} size ${res.sizeErr.toFixed(2)}</span>`);

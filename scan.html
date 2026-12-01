@@ -18,17 +18,18 @@
 
   <main class="builder">
     <section class="panel">
-      <div class="field">
-        <span>Sheet</span>
-        <strong id="sheet-summary"></strong>
-        <a id="sheet-edit" href="index.html">Change sheet settings</a>
-      </div>
+      <p class="hint">Sheets are recognised automatically from the small marks between the bottom corner squares. No settings needed.</p>
       <label class="field">
         <span>Photos (JPEG or PNG; one sheet per photo)</span>
         <input id="photos" type="file" accept="image/*" multiple>
       </label>
       <p class="hint">Fit all four corner squares in the photo. Any angle or rotation is fine.</p>
       <p class="hint" id="status"></p>
+      <details class="key-section">
+        <summary>Older sheets (footer ends in L1)</summary>
+        <p class="hint" id="legacy-summary"></p>
+        <a id="sheet-edit" href="index.html">Set up older-sheet settings</a>
+      </details>
     </section>
 
     <section class="results" id="results" aria-live="polite"></section>

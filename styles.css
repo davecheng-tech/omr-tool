@@ -139,6 +139,7 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 
 .preview-wrap { min-width: 0; }
 .preview-meta { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+.preview-meta.warn { color: var(--warn); }
 .preview { display: flex; justify-content: center; }
 .preview svg {
   width: 100%;

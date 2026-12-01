@@ -6,18 +6,29 @@ import { rectify } from './scan/rectify.js';
 const MAX_SIDE = 4096; // keeps 48 MP photos under Safari's canvas limit
 const REVIEW_PX_PER_MM = 6;
 
-const layout = computeLayout(configFromParams(new URLSearchParams(location.search)));
-const query = configToParams(layout.config);
+// Sheets from L2 on identify themselves. Settings in the URL (from the
+// builder's Scan link) are only used for older L1 sheets with no ID strip.
+const params = new URLSearchParams(location.search);
+const fallback = params.has('q') ? computeLayout(configFromParams(params)) : null;
 const results = document.getElementById('results');
 const status = document.getElementById('status');
 
-const c = layout.config;
-document.getElementById('sheet-summary').textContent =
-  `${c.title || 'Untitled'} · ${c.questions} Q · ${layout.choices.join('')}` +
-  (c.versions ? ` · versions ${'ABCD'.slice(0, c.versions)}` : '') +
-  (c.nameField ? '' : ' · no name box');
-document.getElementById('sheet-edit').href = `index.html?${query}`;
-document.getElementById('nav-builder').href = `index.html?${query}`;
+const legacy = document.getElementById('legacy-summary');
+if (fallback) {
+  const query = configToParams(fallback.config);
+  legacy.textContent = `Older sheets will be read as: ${describe(fallback)}${fallback.config.title ? ` (“${fallback.config.title}”)` : ''}.`;
+  document.getElementById('sheet-edit').href = `index.html?${query}`;
+  document.getElementById('nav-builder').href = `index.html?${query}`;
+} else {
+  legacy.textContent = 'To read an older sheet, open this page with the Scan link from the sheet builder, with matching settings.';
+}
+
+function describe(layout) {
+  const c = layout.config;
+  return `${c.questions} Q · ${layout.choices.join('')}` +
+    (c.versions ? ` · versions ${'ABCD'.slice(0, c.versions)}` : '') +
+    (c.nameField ? '' : ' · no name box');
+}
 
 document.getElementById('photos').addEventListener('change', async (e) => {
   const files = [...e.target.files];
@@ -43,18 +54,21 @@ async function scanFile(file) {
   bitmap.close();
   const px = ctx.getImageData(0, 0, canvas.width, canvas.height);
 
-  const res = scanImage(px, layout);
+  const res = scanImage(px, { fallback });
   if (!res.ok) return errorCard(file.name, REASONS[res.reason] ?? res.reason);
   return resultCard(file.name, px, res);
 }
 
 const REASONS = {
   'corner-squares-not-found': 'Couldn’t find the four corner squares. Make sure the whole card is in the photo.',
+  'sheet-not-identified':
+    'Couldn’t read the sheet’s ID strip (the small marks between the bottom corner squares). Retake the photo with the whole card in view and in focus.',
   'corner-squares-not-matched':
-    'Found square marks, but not this sheet’s layout. Check the sheet settings match the printed card, and that no corner is covered.',
+    'Couldn’t read the sheet’s ID strip, and the sheet doesn’t match the older-sheet settings either. Retake the photo, or check those settings.',
 };
 
 function resultCard(name, px, res) {
+  const { layout } = res;
   const card = el('article', 'scan-card');
   const flagged = res.questions.filter((q) => q.status === 'ambiguous' || q.status === 'multiple');
   const versionNote = res.version
@@ -62,6 +76,7 @@ function resultCard(name, px, res) {
     : '';
   card.append(el('h2', '', name));
   card.append(el('p', 'scan-meta', `${flagged.length ? `${flagged.length} to check` : 'All marks clear'}${versionNote}`));
+  card.append(el('p', 'scan-meta', `Sheet: ${describe(layout)} · L${layout.config.layoutVersion}${res.identified ? '' : ' (older sheet: using the settings given)'}`));
 
   if (layout.nameBox) {
     const b = layout.nameBox;
@@ -99,6 +114,7 @@ function resultCard(name, px, res) {
 // Straightened card with a ring on every bubble read as marked
 // (green = clear, orange = needs a look).
 function reviewCanvas(px, res) {
+  const { layout } = res;
   const k = REVIEW_PX_PER_MM;
   const cv = toCanvas(rectify(px, res.H, layout, k));
   cv.className = 'review-img';

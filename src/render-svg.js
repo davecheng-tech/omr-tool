@@ -46,6 +46,10 @@ export function renderSVG(layout, fill = {}) {
     for (const b of q.bubbles) out.push(bubble(b, r, b.choice === ans, f));
   }
 
+  for (const c of layout.idCells ?? []) {
+    if (c.bit) out.push(`<rect x="${f(c.x)}" y="${f(c.y)}" width="${f(c.w)}" height="${f(c.h)}" fill="#000"/>`);
+  }
+
   out.push(text(layout.footer, `text-anchor="middle" fill="${BUBBLE_TEXT}"`));
   out.push('</svg>');
   return out.join('\n');

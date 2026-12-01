@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Synthetic Sheet Tests</title>
+  <style>
+    body { font: 14px/1.4 ui-monospace, Menlo, monospace; margin: 16px; background: #fff; color: #111; }
+    .bad { color: #b00020; font-weight: bold; }
+    pre { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Synthetic sheet tests</h1>
+  <p>Renders current-layout sheets with random fills, fakes a photo (tilt, rotation, lighting, blur,
+     noise), and scans with no settings. Query: <code>?seed=1&amp;n=40&amp;px=1600&amp;debug=1</code>.</p>
+  <pre id="out">running…</pre>
+  <script type="module" src="synthetic.js"></script>
+</body>
+</html>

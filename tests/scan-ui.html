@@ -6,8 +6,9 @@
   <style>body { margin: 0; } iframe { width: 100%; height: 100vh; border: 0; }</style>
 </head>
 <body>
-  <!-- Loads scan.html and feeds it test photos, e.g. ?photos=s3-flat,s5-angle -->
-  <iframe id="f" src="../scan.html?title=OMR+Test+25Q&q=25&c=ABCDE&v=2"></iframe>
+  <!-- Loads scan.html and feeds it test photos, e.g. ?photos=s3-flat,s5-angle
+       (or out/synthetic-3.jpg); &sheet=<builder query> sets older-sheet settings. -->
+  <iframe id="f" src="../scan.html"></iframe>
   <script type="module">
     const params = new URLSearchParams(location.search);
     const frame = document.getElementById('f');
@@ -16,7 +17,9 @@
     const names = (params.get('photos') ?? 's3-flat').split(',');
     const dt = new DataTransfer();
     for (const n of names) {
-      const blob = await (await fetch(`../test-photos/${n}.jpg`)).blob();
+      // Names with a slash are paths under tests/, e.g. out/synthetic-3.jpg.
+      const url = n.includes('/') ? n : `../test-photos/${n}.jpg`;
+      const blob = await (await fetch(url)).blob();
       dt.items.add(new File([blob], `${n}.jpg`, { type: 'image/jpeg' }));
     }
     const doc = frame.contentDocument;

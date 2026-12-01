@@ -56,6 +56,13 @@ answers, find what to re-teach).
   `parseKey()` accepts `CBDA…` or `1C 2B…`, `-` = blank.
 - `src/builder.js` + `index.html` + `styles.css`: the sheet builder. Settings
   round-trip through URL params (`title, q, c, cols, v, name`).
+- **Layout L2 (current, 2026-12-01)**: title row always reserved (title is
+  cosmetic) and a 24-cell **sheet-ID strip** between the bottom fiducials
+  (`src/sheet-id.js`: questions, choices, columns, versions, name box, layout
+  version, CRC-5). Cells sit at fixed *fractions* of the BL–BR distance, so
+  the scanner reads them via a unit-square homography before knowing the
+  card size. Footer text moved below the strip. L1 geometry kept for old
+  sheets (the user's s1–s5 test photos are L1).
 - `src/params.js`: sheet settings <-> URL query, shared by builder and scanner.
 - `src/scan/`: the photo reader. DOM-free (RGBA in, result out) so it can
   move to a worker / live camera loop later. Plain JS, **no OpenCV** (the
@@ -76,6 +83,13 @@ answers, find what to re-teach).
     lightest bubble; filled = 75th pct of each question's darkest), then
     `ok | blank | multiple | ambiguous`. Rule: **never confidently wrong**;
     doubtful → flag for review. Thresholds in `THRESHOLDS`.
+  - `identify.js`: layout-free path: bottom-corner pairs with a strip-like
+    line between them (perspective-corrected pre-check) → top corners →
+    read strip (cells must be crisp) → computeLayout → verify. Fit bar
+    scales with px/mm (`minFitIdentified`): a chance match on a busy 12 MP
+    L1 photo once scored 0.10. Capped at `MAX_SETS` tries.
+  - `index.js`: `scanImage(rgba, { fallback })`: identify first; L1 sheets
+    need `fallback` (settings), tried at every layout version.
   - `rectify.js`: perspective-corrected crop (review view, name crop).
 - `scan.html` + `src/scan-page.js`: scanner page (pick photos, see answers,
   name crop, straightened sheet with rings). Takes the builder's URL params.
@@ -92,6 +106,11 @@ tests/run.sh "only=s3&raw=1"    # per-bubble darkness/coverage numbers
 tests/run.sh "scale=0.3"        # simulate a low-res camera
 tests/run.sh "debug=1"          # overlay JPEGs in tests/out/
 ```
+
+Simulated L2 sheets (render → fake photo → scan with no settings):
+`PAGE=synthetic tests/run.sh "n=150&seed=7"` (688/689 pass over 5 seeds, 0
+misreads; unprintably tall cards are skipped). `tests/profile.html` times
+each scan stage. Don't chain many runs in one command: each takes ~1 min.
 
 Or open http://127.0.0.1:8765/tests/photos.html. `tests/scan-ui.html` feeds
 photos into `scan.html` for screenshots. Results 2026-12-01 at full res and at
@@ -127,12 +146,22 @@ Known flags (expected, need teacher review): s1 version bubble half-filled
 under glare; s3 Q14 X'd-out C reads as dark as the filled D (`multiple`);
 one very light pencil mark on s2.
 
-## Next step: step 3
+## Next step: real-world L2 test photos, then step 3
 
-Quizzes + keys + grading + review/override, IndexedDB storage. Review UI can
-build on `scan-page.js`'s straightened view (bubble positions are in
-`result.measured.*.bubbles[].mm`). Also still open for step 2: an s6 photo
-(embedded card), HEIC handling on Chrome (Safari decodes it natively).
+The user is printing L2 sheets (100% scale) and photographing each flat,
+angled, and far (card ~1/3 of frame), named `t1-flat.jpg` etc.:
+
+| Sheet | Settings | Fill |
+|---|---|---|
+| t1 | 25Q A–E, versions A–B, name, title | cycle A–E, version B |
+| t2 | 10Q T/F, no versions, no title | T,F,T,F… |
+| t3 | 50Q A–D, versions A–D | cycle A–D, version C |
+| t4 | 100Q A–E | Q1–10 cycle A–E, rest blank |
+| t5 | 16Q card embedded in a Typst page at 100% | TEJ1O key |
+
+Add these to `tests/expected.js` and assert they are *identified* (no
+fallback). Not yet eyeballed in a browser: the scanner page's L2 flow.
+Then step 3: quizzes + keys + grading + review/override, IndexedDB storage.
 
 ## Roadmap
 

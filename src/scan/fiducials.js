@@ -1,13 +1,14 @@
 // Finds the card's four corner fiducials and returns the homography from
 // sheet millimetres to image pixels.
 //
-// 1. Shrink the photo, adaptive-threshold it, and keep dark blobs whose
-//    shape is a (perspective-distorted) square. Filled bubbles are circles
-//    and fail the squareness test.
-// 2. Try sets of four candidates in every rotation. A set fits when the
-//    fiducial sizes predicted by its homography match the measured blob
-//    sizes (this also rejects a sheet of the wrong layout) and exactly one
-//    corner, the top-left, has a hollow centre.
+// 1. findCandidates: shrink the photo, adaptive-threshold it, and keep dark
+//    blobs whose shape is a (perspective-distorted) square. Filled bubbles
+//    are circles and fail the squareness test.
+// 2. findFiducials (layout known) or identify.js (layout read from the
+//    sheet-ID strip) picks four of them. scoreSet() accepts a set only if
+//    the fiducial sizes match the layout, exactly one corner (top-left) is
+//    hollow, and the printed bubble outlines appear where the homography
+//    puts them. That last check also rejects a sheet of the wrong layout.
 
 import { shrink, adaptiveThreshold, components, sample } from './image.js';
 import { fitHomography, applyH } from './homography.js';
@@ -15,22 +16,37 @@ import { fitHomography, applyH } from './homography.js';
 const WORK_SIZE = 1400; // longest side of the detection image, px
 const MAX_CANDIDATES = 200;
 const MAX_SIZE_ERR = 0.6; // sum over the 4 corners of |log(measured / predicted area)|
-const MIN_FIT = 0.2;      // see bubbleFit()
+const MIN_FIT = 0.2;      // see bubbleFit(); guards against wrong settings given by hand
+// When the layout comes from the sheet's own checksummed ID strip, the fit
+// only has to rule out a chance match on random blobs. Blur at 3-5 px/mm
+// drops real sheets to ~0.11; a chance match on a busy 12 MP photo
+// (~10 px/mm) scored 0.10. So the bar scales with resolution.
+export const minFitIdentified = (pxPerMm) => Math.min(0.2, Math.max(0.08, 0.016 * pxPerMm));
+// Orientation: the top-left mark must look hollower than the others. An ID
+// strip only decodes along the bottom edge, so it already proves orientation,
+// and at ~3 px/mm blur can erase the hole's contrast entirely.
+const MIN_ORIENT = 0.15;
+export const MIN_ORIENT_IDENTIFIED = -Infinity;
 
-export function findFiducials(gray, layout) {
+export function findCandidates(gray) {
   const factor = Math.max(1, Math.floor(Math.max(gray.width, gray.height) / WORK_SIZE));
-  const small = shrink(gray, factor);
-  const cands = findSquares(small, factor);
+  return findSquares(shrink(gray, factor), factor).slice(0, MAX_CANDIDATES);
+}
+
+export function findFiducials(gray, layout, cands = findCandidates(gray)) {
   if (cands.length < 4) {
     return { ok: false, reason: 'corner-squares-not-found', candidates: cands };
   }
-  const pool = cands.slice(0, MAX_CANDIDATES);
+  const pool = cands;
   // Usually the top-left mark shows its hole; if blur filled it, try every
   // blob as the top-left and let the full-resolution hollowness check decide.
   const best = pickFour(pool, pool.filter((c) => c.hollow), layout, gray) ?? pickFour(pool, pool, layout, gray);
   if (!best) return { ok: false, reason: 'corner-squares-not-matched', candidates: cands };
+  return finish(gray, layout, best, cands);
+}
 
-  // Re-centre each fiducial on the full-resolution image, then refit.
+// Re-centre each fiducial on the full-resolution image, then refit.
+export function finish(gray, layout, best, cands) {
   const keys = ['tl', 'tr', 'br', 'bl'];
   const src = keys.map((k) => [layout.fiducials[k].cx, layout.fiducials[k].cy]);
   const dst = keys.map((k, i) => refineCentre(gray, best.H, layout.fiducials[k]) ?? best.pts[i]);
@@ -136,8 +152,6 @@ function extremeQuad(px, n, w, cx, cy) {
 
 function pickFour(cands, rings, layout, gray) {
   const F = layout.fiducials;
-  const keys = ['tl', 'tr', 'br', 'bl'];
-  const src = keys.map((k) => [F[k].cx, F[k].cy]);
 
   const sets = [];
   const dist = (p, q) => Math.hypot(p.cx - q.cx, p.cy - q.cy);
@@ -161,15 +175,8 @@ function pickFour(cands, rings, layout, gray) {
           if (bl === tr || bl === br) continue;
           const ordered = [ring, tr, br, bl];
           if (!convexClockwise(ordered)) continue;
-          const pts = ordered.map((q) => [q.cx, q.cy]);
-          const H = fitHomography(src, pts);
-          if (!H) continue;
-          let sizeErr = 0;
-          for (let i = 0; i < 4 && sizeErr < MAX_SIZE_ERR; i++) {
-            const pred = polyArea(squareCorners(F[keys[i]]).map(([x, y]) => applyH(H, x, y)));
-            sizeErr += Math.abs(Math.log(ordered[i].area / pred));
-          }
-          if (sizeErr < MAX_SIZE_ERR) sets.push({ H, pts, sizeErr });
+          const set = sizeCheck(layout, ordered);
+          if (set) sets.push(set);
         }
       }
     }
@@ -177,16 +184,46 @@ function pickFour(cands, rings, layout, gray) {
   // Cheap filter first, then the expensive check on the most plausible sets.
   sets.sort((p, q) => p.sizeErr - q.sizeErr);
   let best = null;
-  for (const s of sets.slice(0, 24)) {
-    const holes = keys.map((k) => hollowness(gray, s.H, F[k], layout.fidHole));
-    s.orient = holes[0] - Math.max(holes[1], holes[2], holes[3]);
-    if (s.orient < 0.15) continue;
-    s.fit = bubbleFit(gray, s.H, layout);
-    s.score = s.fit - s.sizeErr * 0.05;
-    if (!best || s.score > best.score) best = s;
+  for (const set of sets.slice(0, 24)) {
+    const s = verify(gray, layout, set);
+    if (s && (!best || s.score > best.score)) best = s;
   }
+  return best;
+}
+
+// Homography for 4 candidates in TL, TR, BR, BL order, if their blob sizes
+// fit this layout's fiducials.
+export function sizeCheck(layout, ordered) {
+  const F = layout.fiducials;
+  const keys = ['tl', 'tr', 'br', 'bl'];
+  const pts = ordered.map((q) => [q.cx, q.cy]);
+  const H = fitHomography(keys.map((k) => [F[k].cx, F[k].cy]), pts);
+  if (!H) return null;
+  let sizeErr = 0;
+  for (let i = 0; i < 4 && sizeErr < MAX_SIZE_ERR; i++) {
+    const pred = polyArea(squareCorners(F[keys[i]]).map(([x, y]) => applyH(H, x, y)));
+    sizeErr += Math.abs(Math.log(ordered[i].area / pred));
+  }
+  return sizeErr < MAX_SIZE_ERR ? { H, pts, sizeErr } : null;
+}
+
+// Full-resolution checks: top-left hollow, others solid, bubbles in place.
+export function verify(gray, layout, set, diag = {}, minFit = MIN_FIT, minOrient = MIN_ORIENT) {
+  const F = layout.fiducials;
+  const holes = ['tl', 'tr', 'br', 'bl'].map((k) => hollowness(gray, set.H, F[k], layout.fidHole));
+  const orient = holes[0] - Math.max(holes[1], holes[2], holes[3]);
+  diag.orient = orient;
+  if (orient < minOrient) return null;
+  if (typeof minFit === 'function') {
+    const pxPerMm = Math.sqrt(polyArea(squareCorners(F.tl).map(([x, y]) => applyH(set.H, x, y)))) / F.tl.size;
+    minFit = minFit(pxPerMm);
+    diag.minFit = minFit;
+  }
+  const fit = bubbleFit(gray, set.H, layout);
+  diag.fit = fit;
   // Correct sheets score ~0.4-0.6 on the test photos; a wrong layout ~0.1.
-  return best && best.fit > MIN_FIT ? best : null;
+  if (fit <= minFit) return null;
+  return { ...set, orient, fit, score: fit - set.sizeErr * 0.05 };
 }
 
 // Mean contrast of the printed bubble outlines where H says they should be:
@@ -260,6 +297,8 @@ function refineCentre(gray, H, f) {
   const y0 = Math.max(0, Math.floor(Math.min(...ys)));
   const y1 = Math.min(gray.height - 1, Math.ceil(Math.max(...ys)));
   if (x1 - x0 < 4 || y1 - y0 < 4) return null;
+  // A fiducial is never a large part of the photo; a huge box means a bad fit.
+  if ((x1 - x0) * (y1 - y0) > gray.width * gray.height * 0.05) return null;
   // Threshold halfway between the dark body and the surrounding paper.
   const vals = [];
   for (let y = y0; y <= y1; y += 2) for (let x = x0; x <= x1; x += 2) vals.push(gray.data[y * gray.width + x]);
@@ -303,7 +342,7 @@ function insideQuad(q, x, y) {
 
 // True if the 4 candidates, in this order, go clockwise on screen (y down)
 // around a convex quadrilateral, i.e. the sheet is not mirrored or twisted.
-function convexClockwise(q) {
+export function convexClockwise(q) {
   for (let i = 0; i < 4; i++) {
     const a = q[i];
     const b = q[(i + 1) % 4];
