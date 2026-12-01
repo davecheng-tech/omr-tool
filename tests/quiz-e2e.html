@@ -58,6 +58,23 @@
         await wait(() => doc.getElementById('rv-score').textContent !== before);
         out.push(`override Q1 -> E: ${before} -> ${doc.getElementById('rv-score').textContent}`);
         if (!p.has('review')) doc.getElementById('rv-close').click();
+        // Key editor: empty Apply must not erase; paste replaces (after
+        // confirm); Undo restores.
+        const keyStr = async () => (await quizzes.get(quiz.id)).key.A.map((a) => a.join('') || '-').join('');
+        const original = await keyStr();
+        frame.contentWindow.confirm = () => true;
+        doc.querySelector('[data-tab="key"]').click();
+        doc.getElementById('key-paste').value = '';
+        doc.getElementById('key-apply').click();
+        await new Promise((r) => setTimeout(r, 300));
+        out.push(`empty Apply keeps key: ${(await keyStr()) === original} (${doc.getElementById('key-status').textContent})`);
+        doc.getElementById('key-paste').value = 'EEEEE';
+        doc.getElementById('key-apply').click();
+        await new Promise((r) => setTimeout(r, 300));
+        out.push(`paste replaced key: ${(await keyStr()).startsWith('EEEEE-')}`);
+        doc.querySelector('#key-status button').click();
+        await new Promise((r) => setTimeout(r, 300));
+        out.push(`undo restores key: ${(await keyStr()) === original}`);
         const { papers } = await import('../src/store.js');
         const stored = await papers.byQuiz(quiz.id);
         out.push(`stored papers: ${stored.length}; overridden answer saved: ${stored.some((x) => x.statuses[0] === 'override' && x.answers[0][0] === 'E')}`);

@@ -356,40 +356,82 @@ function renderKey() {
   }
 }
 
+// Replacing a whole key (paste or key-sheet scan) asks first if the key
+// already has answers, and can be undone.
+let undo = null; // { version, key }
+const answered = (v) => quiz.key[v].filter((a) => a.length).length;
+
+function confirmReplace(v) {
+  const n = answered(v);
+  return !n || confirm(`Replace version ${v}’s key (${n} answer${n === 1 ? '' : 's'} set)?`);
+}
+
+async function replaceKey(v, newKey, message) {
+  undo = { version: v, key: quiz.key[v].map((a) => [...a]) };
+  quiz.key[v] = newKey;
+  await saveQuiz();
+  keyVersion = v;
+  renderKey();
+  showKeyStatus(message, true);
+}
+
+function showKeyStatus(message, withUndo = false) {
+  const el = $('key-status');
+  el.replaceChildren(message);
+  if (withUndo && undo) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'small', textContent: 'Undo' });
+    b.addEventListener('click', async () => {
+      quiz.key[undo.version] = undo.key;
+      keyVersion = undo.version;
+      undo = null;
+      await saveQuiz();
+      renderKey();
+      showKeyStatus(`Version ${keyVersion}: key restored.`);
+    });
+    el.append(' ', b);
+  }
+}
+
 $('key-apply').addEventListener('click', async () => {
   const answers = parseKey($('key-paste').value, layout.choices, N);
-  quiz.key[keyVersion] = answers.map((a) => (a ? [a] : []));
-  await saveQuiz();
-  $('key-status').textContent = `Version ${keyVersion}: ${answers.filter(Boolean).length} of ${N} answers set.`;
-  renderKey();
+  const n = answers.filter(Boolean).length;
+  if (!n) {
+    showKeyStatus(`Type or paste a key first, e.g. ${layout.choices.slice(0, 4).join('')}… or 1${layout.choices[0]} 2${layout.choices[1]}…`);
+    return;
+  }
+  if (!confirmReplace(keyVersion)) return;
+  await replaceKey(keyVersion, answers.map((a) => (a ? [a] : [])), `Version ${keyVersion}: ${n} of ${N} answers set from the pasted key.`);
+  $('key-paste').value = '';
 });
 
 $('key-scan').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  $('key-status').textContent = 'Reading key sheet…';
+  showKeyStatus('Reading key sheet…');
   await nextFrame();
   const res = scanImage(await loadPhoto(file), { fallback: layout });
   if (!res.ok) {
-    $('key-status').textContent = REASONS[res.reason] ?? res.reason;
+    showKeyStatus(REASONS[res.reason] ?? res.reason);
     return;
   }
   // A bubbled version on the key sheet picks which key it fills.
   const v = res.version?.status === 'ok' && quiz.versions.includes(res.version.marks[0]) ? res.version.marks[0] : keyVersion;
-  keyVersion = v;
+  if (!confirmReplace(v)) {
+    showKeyStatus('Key sheet not used.');
+    return;
+  }
   let nUnclear = 0;
   for (const k of [...unclear]) if (k.startsWith(`${v}:`)) unclear.delete(k);
-  quiz.key[v] = Array.from({ length: N }, (_, q) => {
+  const newKey = Array.from({ length: N }, (_, q) => {
     const r = res.questions[q];
     if (!r) return [];
     if (r.status === 'ambiguous') { nUnclear++; unclear.add(`${v}:${q}`); }
     return r.status === 'ok' || r.status === 'multiple' ? [...r.marks] : [];
   });
-  await saveQuiz();
-  $('key-status').textContent = `Version ${v}: read ${quiz.key[v].filter((a) => a.length).length} of ${N} answers from the key sheet` +
-    (nUnclear ? `; ${nUnclear} unclear, left blank and highlighted below: tap the right answer.` : '.');
-  renderKey();
+  const got = newKey.filter((a) => a.length).length;
+  await replaceKey(v, newKey, `Version ${v}: read ${got} of ${N} answers from the key sheet` +
+    (nUnclear ? `; ${nUnclear} unclear, left blank and highlighted below: tap the right answer.` : '.'));
 });
 
 // ── Start ───────────────────────────────────────────────────────────────
