@@ -39,7 +39,7 @@
         <thead><tr><th>Name</th><th>Score</th><th>%</th><th>Version</th><th>Check</th></tr></thead>
         <tbody></tbody>
       </table>
-      <p class="hint" id="papers-empty">No papers yet. Photograph filled sheets (any angle; all four corner squares in view) and add them here.</p>
+      <p class="hint" id="papers-empty">No papers yet.</p>
     </section>
 
     <section id="tab-results" class="tab-panel" hidden>
@@ -48,14 +48,10 @@
       <p class="hint" id="res-hint"></p>
       <div class="table-scroll">
         <table class="items" id="res-items">
-          <thead><tr><th>Q</th><th>Key</th><th>% correct</th><th title="Share correct in the top 27% of papers minus the bottom 27%">Discrim.</th><th>Pts</th><th>Responses</th></tr></thead>
+          <thead><tr><th>Q</th><th>Key</th><th>% correct</th><th title="Discrimination: % correct in top 27% minus bottom 27% (needs 5+ papers)">Discrim.</th><th>Pts</th><th>Responses</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
-      <p class="hint">
-        <strong>Discrimination</strong>: share correct among the top 27% of papers minus the bottom 27% (like Zipgrade’s DF; needs at least 5 papers).
-        Near 0 or negative suggests a confusing question or a wrong key. Highlighted: under 30% correct, or discrimination under 0.1.
-      </p>
     </section>
 
     <section id="tab-key" class="tab-panel" hidden>
@@ -66,7 +62,7 @@
         <button type="button" id="key-cam">Scan key with camera…</button>
         <label class="button file-button">Key from photo…<input id="key-scan" type="file" accept="image/*"></label>
       </div>
-      <p class="hint">Tap the answer’s letter. If an answer needs several bubbles, tap them all (C then D = <code>C+D</code>). To accept other answers too, add them in the box after a slash: <code>C / D</code> accepts either; <code>C / C+D</code> accepts C alone or C and D. Changes re-grade every paper instantly.</p>
+      <p class="hint">Several letters = <code>C+D</code>. Alternatives in the box: <code>C / D</code>.</p>
       <p class="hint" id="key-status"></p>
       <div class="key-grid" id="key-grid"></div>
     </section>
@@ -82,8 +78,8 @@
     <div class="review-body">
       <div class="review-sheet" id="rv-sheet"></div>
       <div class="review-side">
-        <label class="field"><span>Label (optional, stays on this device)</span><input id="rv-label" type="text" maxlength="60"></label>
-        <p class="hint">Tap a bubble on the sheet to change the answer; tap it again to clear. Green = correct, red = wrong, dashed = the key's answer.</p>
+        <label class="field"><span>Label</span><input id="rv-label" type="text" maxlength="60"></label>
+        <p class="hint">Tap a bubble to change the answer.</p>
         <ol class="answers" id="rv-answers"></ol>
         <button type="button" id="rv-delete" class="danger">Delete this paper</button>
       </div>
@@ -104,7 +100,6 @@
     </div>
     <p class="cam-status" id="cam-status" role="status" aria-live="polite"></p>
     <div class="cam-last" id="cam-last"></div>
-    <p class="hint cam-tip">Sounds: rising double blip = saved, next sheet; single low tone = saved, but check it later; low buzz = not saved. Tips: fill most of the frame with the card, keep all four corner squares in view, and avoid overhead light reflecting off the sheet (tilt it slightly). On a Mac, an iPhone can be the camera (Continuity Camera; “Desk View” looks straight down at the desk).</p>
   </dialog>
 
   <script type="module" src="src/quiz-page.js"></script>

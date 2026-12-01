@@ -5,8 +5,8 @@ const backupStatus = document.getElementById('backup-status');
 function showLastBackup() {
   const t = lastBackup();
   document.getElementById('last-backup').textContent = t
-    ? `Last full backup from this browser: ${new Date(t).toLocaleString()}.`
-    : 'No full backup made from this browser yet.';
+    ? `Last backup: ${new Date(t).toLocaleString()}`
+    : 'Last backup: never';
 }
 showLastBackup();
 
@@ -14,7 +14,7 @@ document.getElementById('backup-all').addEventListener('click', async () => {
   backupStatus.textContent = 'Preparing backup…';
   try {
     const data = await downloadBackup(null, `omr-tool-backup-${today()}.json`);
-    backupStatus.textContent = `Backup saved: ${data.quizzes.length} quiz${data.quizzes.length === 1 ? '' : 'zes'}, ${data.papers.length} paper${data.papers.length === 1 ? '' : 's'}. Check your Downloads folder.`;
+    backupStatus.textContent = `Backup saved: ${data.quizzes.length} quiz${data.quizzes.length === 1 ? '' : 'zes'}, ${data.papers.length} paper${data.papers.length === 1 ? '' : 's'}. `;
     showLastBackup();
   } catch (err) {
     backupStatus.textContent = `Backup failed: ${err.message}`;
@@ -28,7 +28,7 @@ document.getElementById('restore').addEventListener('change', async (e) => {
   backupStatus.textContent = 'Restoring…';
   try {
     const data = JSON.parse(await file.text());
-    if (!confirm(`Restore ${data.quizzes?.length ?? 0} quiz(zes) and ${data.papers?.length ?? 0} paper(s) from ${file.name}? Quizzes already here with the same identity are replaced by the backup’s copy.`)) {
+    if (!confirm(`Restore ${data.quizzes?.length ?? 0} quiz(zes) and ${data.papers?.length ?? 0} paper(s) from ${file.name}? Matching quizzes are replaced.`)) {
       backupStatus.textContent = '';
       return;
     }
@@ -45,7 +45,7 @@ try {
 } catch { /* ignore */ }
 
 document.getElementById('delete-all').addEventListener('click', async () => {
-  if (!confirm('Delete ALL quizzes, answer keys, scanned papers and name images stored by this app in this browser? This can’t be undone.')) return;
+  if (!confirm('Delete all quizzes and papers? This can’t be undone.')) return;
   try {
     await deleteAllData();
     location.reload();
@@ -68,7 +68,7 @@ for (const quiz of all) {
   });
   const del = Object.assign(document.createElement('button'), { type: 'button', className: 'danger small', textContent: 'Delete' });
   del.addEventListener('click', async () => {
-    if (!confirm(`Delete “${quiz.title}”, its key and all ${n} scanned papers from this device?`)) return;
+    if (!confirm(`Delete “${quiz.title}” and its ${n} paper${n === 1 ? '' : 's'}?`)) return;
     await quizzes.delete(quiz.id);
     li.remove();
   });
@@ -78,5 +78,5 @@ for (const quiz of all) {
 
 const kept = await persist();
 document.getElementById('storage-note').textContent = kept
-  ? 'This browser has agreed to keep this data.'
-  : 'This browser may clear the data if storage runs low or the site goes unused (Safari: about a week). Backup/export is coming; until then, keep the photos.';
+  ? ''
+  : 'Storage isn’t guaranteed in this browser (Safari may clear it after a week unused). Back up.';

@@ -66,9 +66,9 @@ async function saveQuiz() {
 // ── Scanning papers ─────────────────────────────────────────────────────
 
 const REASONS = {
-  'corner-squares-not-found': 'Couldn’t find the four corner squares. Get the whole card in the photo.',
-  'sheet-not-identified': 'Couldn’t read the sheet’s ID strip (the small marks between the bottom corner squares). Retake the photo.',
-  'corner-squares-not-matched': 'Couldn’t read this sheet. Retake the photo with the whole card in view.',
+  'corner-squares-not-found': 'Corner squares not found.',
+  'sheet-not-identified': 'Can’t read the ID strip.',
+  'corner-squares-not-matched': 'Can’t read this sheet.',
 };
 
 $('scan-input').addEventListener('change', async (e) => {
@@ -105,7 +105,7 @@ async function scanPaper(file) {
 function sheetProblem(res) {
   const got = res.layout.config;
   if (got.choiceSet !== layout.config.choiceSet || got.questions < N) {
-    return `This is a ${got.questions}-question ${got.choiceSet} sheet; this quiz needs ${N} questions, ${layout.config.choiceSet}.`;
+    return `Wrong sheet (${got.questions}Q ${got.choiceSet}; quiz is ${N}Q ${layout.config.choiceSet}).`;
   }
   return null;
 }
@@ -187,7 +187,7 @@ function keyWarning() {
     if (missing.length === N) parts.push(quiz.versions.length > 1 ? `version ${v} has no key` : 'no answer key yet');
     else if (missing.length) parts.push(`${quiz.versions.length > 1 ? `version ${v}: ` : ''}Q${missing.join(', Q')} ${missing.length === 1 ? 'has' : 'have'} no key answer`);
   }
-  return parts.length ? `Answer key: ${parts.join('; ')}. Unkeyed questions aren’t scored (Answer key tab).` : '';
+  return parts.length ? `Key: ${parts.join('; ')} (not scored).` : '';
 }
 
 function cell(text, cls = '') {
@@ -236,7 +236,7 @@ $('rv-label').addEventListener('change', async () => {
   await papers.put(current);
 });
 $('rv-delete').addEventListener('click', async () => {
-  if (!confirm('Delete this paper and its image from this device?')) return;
+  if (!confirm('Delete this paper?')) return;
   await papers.delete(current.id);
   list = list.filter((p) => p !== current);
   dialog.close();
@@ -247,7 +247,7 @@ function renderReview() {
   const pl = computeLayout(paper.sheet);
   const g = gradePaper(quiz, paper);
   const i = list.indexOf(paper);
-  $('rv-score').textContent = g.score == null ? 'Version missing: tap a version bubble' : `${g.score} / ${g.max}`;
+  $('rv-score').textContent = g.score == null ? 'No version: tap a version bubble' : `${g.score} / ${g.max}`;
   $('rv-meta').textContent = `Paper ${i + 1} of ${list.length} · ${paper.source}`;
   $('rv-prev').disabled = i <= 0;
   $('rv-next').disabled = i >= list.length - 1;
@@ -439,11 +439,11 @@ $('key-apply').addEventListener('click', async () => {
   const parsed = parseKeyText($('key-paste').value, layout.choices, N);
   const n = parsed.filter((a) => a.length).length;
   if (!n) {
-    showKeyStatus(`Type or paste a key first, e.g. ${layout.choices.slice(0, 4).join('')}… or 1${layout.choices[0]} 2${layout.choices[1]}…`);
+    showKeyStatus('Paste a key first.');
     return;
   }
   if (!confirmReplace(keyVersion)) return;
-  await replaceKey(keyVersion, parsed, `Version ${keyVersion}: ${n} of ${N} answers set from the pasted key.`);
+  await replaceKey(keyVersion, parsed, `Version ${keyVersion}: ${n} of ${N} answers set.`);
   $('key-paste').value = '';
 });
 
@@ -486,8 +486,8 @@ async function keyFromScan(res) {
     return r.status === 'ok' || r.status === 'multiple' ? [responseOf(r.marks)] : [];
   });
   const got = newKey.filter((a) => a.length).length;
-  await replaceKey(v, newKey, `Version ${v}: read ${got} of ${N} answers from the key sheet` +
-    (nUnclear ? `; ${nUnclear} unclear, left blank and highlighted below: tap the right answer.` : '.'));
+  await replaceKey(v, newKey, `Version ${v}: read ${got} of ${N}` +
+    (nUnclear ? `; ${nUnclear} unclear (highlighted).` : '.'));
   return true;
 }
 
@@ -534,7 +534,7 @@ function renderResults() {
   const canAccept = !multi || resVersion;
   const ungraded = list.length - analyze(quiz, list, null).n;
   $('res-hint').textContent = [
-    a.n ? (canAccept ? 'Tap a response to accept it as correct too (re-grades every paper).' : 'Pick a version to accept extra answers.') : 'No graded papers yet.',
+    a.n ? (canAccept ? 'Tap a response to also accept it.' : 'Pick a version to accept extra answers.') : 'No graded papers yet.',
     ungraded ? `${ungraded} paper${ungraded === 1 ? ' isn’t' : 's aren’t'} included (no version or no key): see Papers.` : '',
   ].filter(Boolean).join(' ');
 
@@ -578,7 +578,7 @@ function renderResults() {
 async function acceptResponse(q, response) {
   const v = resVersion ?? quiz.versions[0];
   const label = `${quiz.versions.length > 1 ? `version ${v}, ` : ''}Q${q + 1}`;
-  if (!confirm(`Also accept ${formatResponse(response)} as correct for ${label}? Every paper is re-graded.`)) return;
+  if (!confirm(`Also accept ${formatResponse(response)} for ${label}?`)) return;
   quiz.key[v][q] = [...quiz.key[v][q], response];
   await saveQuiz();
   renderResults();
@@ -611,7 +611,7 @@ async function openCamera(mode) {
   camMode = mode;
   camSaved = 0;
   $('cam-last').replaceChildren(mode === 'key'
-    ? Object.assign(document.createElement('strong'), { textContent: `Show the answer key sheet${quiz.versions.length > 1 ? ' (bubble its version)' : ''}.` })
+    ? Object.assign(document.createElement('strong'), { textContent: 'Show the answer key.' })
     : '');
   camDialog.showModal();
   scanner = new LiveScanner({
@@ -645,7 +645,7 @@ async function startCamera(deviceId) {
   const sel = $('cam-select');
   sel.replaceChildren(...cams.map((c, i) => new Option(c.label || `Camera ${i + 1}`, c.deviceId)));
   sel.value = scanner.deviceId ?? '';
-  camStatus(`Using ${info.label || 'camera'} (${info.width}×${info.height}). Looking for the four corner squares…`);
+  camStatus(`${info.label || 'Camera'} (${info.width}×${info.height}). Looking for a sheet…`);
 }
 
 $('cam-select').addEventListener('change', async (e) => {
@@ -702,9 +702,9 @@ async function onCameraCapture(px, res) {
   const noVersion = g.score == null;
   playSound(nUnclear || noVersion ? 'check' : 'ok');
   camStatus(
-    nUnclear ? `Saved, with ${nUnclear} unclear mark${nUnclear === 1 ? '' : 's'} (glare?). Review later, or tilt the sheet and it can be rescanned.`
-      : noVersion ? 'Saved. No version bubbled: set it in review.'
-        : 'Saved. Show the next sheet.',
+    nUnclear ? `Saved. ${nUnclear} unclear.`
+      : noVersion ? 'Saved. No version.'
+        : 'Saved. Next sheet.',
     nUnclear || noVersion ? 'warn' : 'ok',
   );
 }

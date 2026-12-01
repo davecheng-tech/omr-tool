@@ -28,10 +28,10 @@ export function preferredCamera(cams) {
 
 export function cameraError(err) {
   switch (err?.name) {
-    case 'NotAllowedError': return 'Camera access was blocked. Allow the camera for this site (address bar → site settings), then try again.';
-    case 'NotFoundError': case 'OverconstrainedError': return 'No camera found. On a Mac, an iPhone nearby can be the camera (Continuity Camera).';
-    case 'NotReadableError': return 'The camera is busy in another app (Zoom, FaceTime, Photo Booth…). Close it and try again.';
-    case 'SecurityError': return 'The camera needs a secure address (https or 127.0.0.1).';
+    case 'NotAllowedError': return 'Camera blocked. Allow it in the site settings.';
+    case 'NotFoundError': case 'OverconstrainedError': return 'No camera found.';
+    case 'NotReadableError': return 'Camera in use by another app.';
+    case 'SecurityError': return 'Camera needs https or 127.0.0.1.';
     default: return `Couldn’t start the camera (${err?.message ?? err}).`;
   }
 }
@@ -74,7 +74,7 @@ export class LiveScanner {
     await this.video.play();
     this.running = true;
     this.reset('search');
-    this.status('Looking for the four corner squares…');
+    this.status('Looking for a sheet…');
     this.tick();
     const s = track.getSettings();
     return { label: track.label, width: s.width, height: s.height };
@@ -144,13 +144,13 @@ export class LiveScanner {
     if (this.state === 'wait') {
       if (++this.misses >= GONE_FRAMES) {
         this.reset('search');
-        this.status('Ready for the next sheet.');
+        this.status('Ready.');
       }
       return;
     }
     this.status(res.reason === 'sheet-not-identified'
-      ? 'Corners found, but the ID strip (marks between the bottom corners) isn’t readable. Move closer or hold steadier.'
-      : 'Looking for the four corner squares…');
+      ? 'Can’t read the ID strip. Move closer.'
+      : 'Looking for a sheet…');
   }
 
   onHit(px, res) {
@@ -168,7 +168,7 @@ export class LiveScanner {
       // Same sheet still there? A clearly different set of answers means the
       // teacher swapped sheets without lifting the camera.
       if (steady && differs(this.captured, res) >= NEW_SHEET_DIFF) this.startCollect();
-      else this.status('Saved. Show the next sheet.', 'ok');
+      else this.status('Saved. Next sheet.', 'ok');
       return;
     }
     if (!steady) {
@@ -197,7 +197,7 @@ export class LiveScanner {
   captureNow() {
     if (this.state === 'collect' && this.collect.frames.length) return this.finishCollect();
     if (this.last?.res?.ok) return this.capture(this.last);
-    this.status('No sheet in view yet.', 'warn');
+    this.status('No sheet in view.', 'warn');
   }
 
   capture(frame) {

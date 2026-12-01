@@ -14,7 +14,6 @@ const keyVersionField = document.getElementById('key-version-field');
 const keyStatus = document.getElementById('key-status');
 const typstSnippet = document.getElementById('typst-snippet');
 const printArea = document.getElementById('print-area');
-const scanLink = document.getElementById('nav-scan');
 
 let current = null; // { layout, svg, fill }
 
@@ -68,7 +67,6 @@ function update() {
   updatePerPage(layout);
   const query = configToParams(c);
   history.replaceState(null, '', `?${query}`);
-  scanLink.href = `scan.html?${query}`;
 }
 
 function readFill(layout) {
