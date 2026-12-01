@@ -212,27 +212,39 @@ blank is flagged. Tried and rejected: "letter hidden" speckle test (flagged
 many true blanks). Ideas: live-camera glare detection/warning, combining two
 frames, photo guidance (avoid overhead light reflecting off the sheet).
 
-## Next step: step 5
+## Status (2026-12-01, session retired)
 
-Backup/export and live camera are done (camera not yet tried by the user on
-real hardware: Continuity Camera / Desk View, iPad). Remaining: PWA/offline
-install (and hosting so iPads can reach it). Also open: duplicate-scan detection,
-typed names.
-Tests: `PAGE=unit tests/run.sh` (grading, parsing, stats),
-`PAGE=quiz-e2e tests/run.sh` (quiz flow incl. Results, backup round trip),
-`tests/fakecam.sh` (live camera via Chrome's fake webcam playing the set1
-photos: key scanned from set1-answer_key.jpg, 5 students captured once
-each in ~22 s). Headless camera needs GPU: run.sh no longer passes
---disable-gpu. set1 photos (`test-photos/set1-*`): key = TEJ1O 16 answers,
-version A; students' intended answers not recorded.
+Deployed on the user's Netlify from GitHub `main` (each push = a deploy,
+which costs credits: batch changes, push only when asked). Verified by the
+user on iPhone 12 mini Safari: camera full-screen and correctly sized
+(incl. after switching cameras), overlay aligned, sounds play, new quiz
+from scanned key works. Old MBP FaceTime cam: blurry but read correctly.
+
+Open items, roughly by value:
+- Glare on pencil can still make a fill read blank (see real-world results).
+  Ideas: glare/low-quality warning (user declined for now), multi-frame
+  max-darkness merge.
+- PWA/offline install (manifest + service worker; note CSP).
+- Duplicate-scan detection; typed student names (CSV uses label only).
+- Benchmark plain-JS reader vs OpenCV.js (user agreed to defer).
+- License not chosen (README says "Not yet chosen").
+- L1 photos (`test-photos/s1–s5`, ~85 MB) unused since L1 was dropped; user
+  hasn't decided whether to archive them outside the repo.
+
+Tests: `PAGE=unit tests/run.sh` (grading, parsing, stats, CSV),
+`PAGE=quiz-e2e tests/run.sh` (quiz flow, Results, backup round trip),
+`PAGE=newquiz-e2e tests/run.sh` (quiz from key), `tests/fakecam.sh`
+(live camera via Chrome's fake webcam; `?switch=1` variant in
+camera-e2e), `tests/run.sh` (t1–t5 photos), `PAGE=synthetic`.
+Headless camera needs GPU: run.sh doesn't pass --disable-gpu.
+set1 photos: key = TEJ1O 16 answers, version A; students' intended answers
+not recorded.
 
 ## Roadmap
 
 1. ~~Sheet builder~~
-2. ~~Read still photos~~ (s6 embedded-card photo still to test)
+2. ~~Read still photos~~
 3. ~~Quizzes + keys + grading + review/override, IndexedDB storage~~
 4. ~~Item analysis + stats~~
-5. Live camera capture, PWA/offline install, backup/export. Measure
-   per-frame speed; good point to benchmark the plain-JS reader against
-   OpenCV.js using the test harness
+5. ~~Live camera capture~~, ~~backup/export~~, PWA/offline install (open)
 6. (Later) Multi-page PDF import for copier scans
