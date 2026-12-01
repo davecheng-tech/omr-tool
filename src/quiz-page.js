@@ -22,6 +22,10 @@ if (!quiz) {
 persist();
 const layout = computeLayout(quiz.sheet);
 const N = quiz.points.length;
+// Versions only show in the UI when the sheet has version bubbles; a quiz
+// without them still has one internal key named "A".
+const multiVersion = quiz.versions.length > 1;
+const forVersion = (v, text) => (multiVersion ? `Version ${v}: ${text}` : text.charAt(0).toUpperCase() + text.slice(1));
 let list = []; // papers, newest first
 let keyVersion = quiz.versions[0];
 const imageUrls = new Map(); // paper id -> object URL
@@ -154,6 +158,7 @@ function renderPapers() {
   $('key-warning').hidden = !warning;
   $('papers-empty').hidden = list.length > 0;
   $('papers').hidden = list.length === 0;
+  $('th-version').hidden = !multiVersion;
   const body = $('papers').tBodies[0];
   body.replaceChildren();
   for (const paper of list) {
@@ -171,7 +176,7 @@ function renderPapers() {
       nameTd,
       cell(g.score == null ? '?' : `${g.score} / ${g.max}`),
       cell(g.score == null ? '–' : pct),
-      cell(paperVersion(quiz, paper) ?? (quiz.versions.length > 1 ? 'missing' : '')),
+      ...(multiVersion ? [cell(paperVersion(quiz, paper) ?? 'missing', 'col-version')] : []),
       cell(check ? `${check} to check` : '', check ? 'warn-text' : ''),
     );
     body.append(tr);
@@ -429,7 +434,7 @@ function showKeyStatus(message, withUndo = false) {
       undo = null;
       await saveQuiz();
       renderKey();
-      showKeyStatus(`Version ${keyVersion}: key restored.`);
+      showKeyStatus(forVersion(keyVersion, 'key restored.'));
     });
     el.append(' ', b);
   }
@@ -443,7 +448,7 @@ $('key-apply').addEventListener('click', async () => {
     return;
   }
   if (!confirmReplace(keyVersion)) return;
-  await replaceKey(keyVersion, parsed, `Version ${keyVersion}: ${n} of ${N} answers set.`);
+  await replaceKey(keyVersion, parsed, forVersion(keyVersion, `${n} of ${N} answers set.`));
   $('key-paste').value = '';
 });
 
@@ -481,7 +486,7 @@ async function keyFromScan(res) {
   for (const q of uq) unclear.add(`${v}:${q}`);
   const nUnclear = uq.length;
   const got = newKey.filter((a) => a.length).length;
-  await replaceKey(v, newKey, `Version ${v}: read ${got} of ${N}` +
+  await replaceKey(v, newKey, forVersion(v, `read ${got} of ${N}`) +
     (nUnclear ? `; ${nUnclear} unclear (highlighted).` : '.'));
   return true;
 }

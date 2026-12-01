@@ -281,7 +281,7 @@ input.key-text { width: 110px; padding: 4px 6px; font-family: ui-monospace, Menl
 @media (max-width: 760px) {
   .quiz-main { padding: 8px 16px 32px; }
   .review-body { grid-template-columns: 1fr; }
-  .papers th:nth-child(4), .papers td:nth-child(4) { display: none; }
+  .papers .col-version { display: none; }
 }
 
 /* Results */

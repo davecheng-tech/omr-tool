@@ -23,7 +23,9 @@ const toCsv = (rows) => rows.map((r) => r.map(csvCell).join(',')).join('\r\n') +
 
 export function scoresCsv(quiz, list) {
   const n = quiz.points.length;
-  const head = ['#', 'Label', 'Photo', 'Scanned', 'Version', 'Score', 'Max', 'Percent', 'To check'];
+  // Version column only when the sheet has version bubbles.
+  const multi = quiz.versions.length > 1;
+  const head = ['#', 'Label', 'Photo', 'Scanned', ...(multi ? ['Version'] : []), 'Score', 'Max', 'Percent', 'To check'];
   for (let q = 1; q <= n; q++) head.push(`Q${q}`);
   const rows = [head];
   [...list].sort((a, b) => a.createdAt - b.createdAt).forEach((paper, i) => {
@@ -33,7 +35,7 @@ export function scoresCsv(quiz, list) {
       paper.label ?? '',
       paper.source ?? '',
       ymdhm(paper.createdAt),
-      g.version ?? '',
+      ...(multi ? [g.version ?? ''] : []),
       g.score ?? '',
       g.max ?? '',
       g.max ? ((100 * g.score) / g.max).toFixed(1) : '',
@@ -48,7 +50,8 @@ export function scoresCsv(quiz, list) {
 export function itemAnalysisCsv(quiz, list) {
   const choices = computeLayout(quiz.sheet).choices;
   const groups = quiz.versions.length > 1 ? [null, ...quiz.versions] : [null];
-  const rows = [['Version', 'Papers', 'Question', 'Key', 'Percent correct', 'Discrimination', 'Points', 'Responses']];
+  const multi = groups.length > 1;
+  const rows = [[...(multi ? ['Version'] : []), 'Papers', 'Question', 'Key', 'Percent correct', 'Discrimination', 'Points', 'Responses']];
   for (const v of groups) {
     const a = analyze(quiz, list, v);
     for (const item of a.items) {
@@ -56,7 +59,7 @@ export function itemAnalysisCsv(quiz, list) {
         : quiz.versions.map((x) => (quiz.versions.length > 1 ? `${x}: ` : '') + (formatResponses(quiz.key[x][item.q]) || '-')).join('; ');
       const responses = responseList(item, choices).map((r) => `${r.response ? formatResponse(r.response) : 'blank'}=${r.count}${r.accepted ? '*' : ''}`).join(' ');
       rows.push([
-        v ?? 'All',
+        ...(multi ? [v ?? 'All'] : []),
         a.n,
         item.q + 1,
         key,
