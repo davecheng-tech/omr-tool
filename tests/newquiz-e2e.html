@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>New Quiz From Key</title>
+  <style>body { margin: 0; } iframe { width: 100%; height: 100vh; border: 0; }</style>
+</head>
+<body>
+  <!-- Quizzes page: create a quiz from a key sheet. ?mode=photo (default)
+       uses test-photos/set1-answer_key.jpg; ?mode=camera needs the fake
+       webcam (tests/fakecam.sh set1-answer_key) and its CHROME_FLAGS. -->
+  <iframe id="f" src="../quizzes.html"></iframe>
+  <script type="module">
+    import { quizzes } from '../src/store.js';
+    const mode = new URLSearchParams(location.search).get('mode') ?? 'photo';
+    const out = [];
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const wait = async (fn, ms) => { const t = Date.now(); for (;;) { let v; try { v = fn(); } catch { v = null; } if (v) return v; if (Date.now() - t > ms) return null; await sleep(150); } };
+    try {
+      const frame = document.getElementById('f');
+      await new Promise((r) => frame.addEventListener('load', r, { once: true }));
+      await sleep(500);
+      const doc = frame.contentDocument;
+      if (mode === 'camera') {
+        doc.getElementById('key-new-cam').click();
+      } else {
+        const dt = new DataTransfer();
+        dt.items.add(new File([await (await fetch('../test-photos/set1-answer_key.jpg')).blob()], 'key.jpg', { type: 'image/jpeg' }));
+        const input = doc.getElementById('key-new-photo');
+        input.files = dt.files;
+        input.dispatchEvent(new Event('change'));
+      }
+      const arrived = await wait(() => frame.contentWindow.location.pathname.endsWith('quiz.html') && frame.contentDocument.getElementById('key-status')?.textContent, 40000);
+      out.push(`${mode}: ${arrived ? 'opened quiz' : 'TIMEOUT'}; status: ${arrived ?? frame.contentDocument.getElementById('key-new-status')?.textContent}`);
+      const id = new URL(frame.contentWindow.location.href).searchParams.get('id');
+      const q = id && (await quizzes.get(id));
+      if (q) {
+        out.push(`quiz: "${q.title}" ${q.sheet.questions}Q ${q.sheet.choiceSet} v=${q.sheet.versions} name=${q.sheet.nameField} L${q.sheet.layoutVersion}`);
+        out.push(`key A: ${q.key.A.map((a) => a.join('/') || '-').join(' ')}`);
+        out.push(`key tab shown: ${!frame.contentDocument.getElementById('tab-key').hidden}; title focused: ${frame.contentDocument.activeElement?.id === 'quiz-title'}`);
+      }
+    } catch (e) {
+      out.push(`ERROR ${e.message}`);
+    }
+    await fetch('/results', { method: 'POST', body: out.join('\n') });
+  </script>
+</body>
+</html>

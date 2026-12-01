@@ -15,7 +15,13 @@
     <h1>Quizzes</h1>
   </header>
   <main class="quiz-main">
-    <p><a class="button primary" href="index.html">New quiz…</a></p>
+    <div class="toolbar">
+      <a class="button primary" href="index.html">New quiz…</a>
+      <span class="hint">or from an answer key:</span>
+      <button type="button" id="key-new-cam">Scan key…</button>
+      <label class="button file-button">Key photo…<input id="key-new-photo" type="file" accept="image/*"></label>
+      <span class="hint" id="key-new-status"></span>
+    </div>
     <ul class="quiz-list" id="quiz-list"></ul>
     <p class="hint" id="quiz-empty" hidden>No quizzes yet.</p>
     <section class="backup-box">

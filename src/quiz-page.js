@@ -3,7 +3,7 @@ import { configToParams } from './params.js';
 import { scanImage } from './scan/index.js';
 import { rectify } from './scan/rectify.js';
 import { quizzes, papers, newId, persist, IMAGE_PX_PER_MM } from './store.js';
-import { gradePaper, needsReview, unclearCount, paperVersion, expectsCombo, responseOf, parseResponses, formatResponse, formatResponses, parseKeyText } from './grade.js';
+import { gradePaper, needsReview, unclearCount, paperVersion, expectsCombo, responseOf, parseResponses, formatResponse, formatResponses, parseKeyText, keyFromScan as readKeySheet } from './grade.js';
 import { loadPhoto, toJpeg, nextFrame } from './photo.js';
 import { analyze, responseList } from './analysis.js';
 import { scoresCsv, itemAnalysisCsv, downloadBackup, download, slug, today } from './export.js';
@@ -476,15 +476,10 @@ async function keyFromScan(res) {
     showKeyStatus('Key sheet not used.');
     return false;
   }
-  let nUnclear = 0;
   for (const k of [...unclear]) if (k.startsWith(`${v}:`)) unclear.delete(k);
-  const newKey = Array.from({ length: N }, (_, q) => {
-    const r = res.questions[q];
-    if (!r) return [];
-    if (r.status === 'ambiguous') { nUnclear++; unclear.add(`${v}:${q}`); }
-    // Several bubbles on a key sheet = that combination is the answer.
-    return r.status === 'ok' || r.status === 'multiple' ? [responseOf(r.marks)] : [];
-  });
+  const { key: newKey, unclear: uq } = readKeySheet(res, N);
+  for (const q of uq) unclear.add(`${v}:${q}`);
+  const nUnclear = uq.length;
   const got = newKey.filter((a) => a.length).length;
   await replaceKey(v, newKey, `Version ${v}: read ${got} of ${N}` +
     (nUnclear ? `; ${nUnclear} unclear (highlighted).` : '.'));
@@ -716,4 +711,18 @@ renderPapers();
 // quiz.html?id=…&paper=… opens that paper's review (also: &tab=key).
 const params = new URLSearchParams(location.search);
 if (['key', 'results'].includes(params.get('tab'))) showTab(params.get('tab'));
+// Arriving from "New quiz from answer key": show what was read, name it.
+try {
+  const note = sessionStorage.getItem('omr-tool:new-quiz');
+  if (note) {
+    sessionStorage.removeItem('omr-tool:new-quiz');
+    const { message, unclear: uq = [], version } = JSON.parse(note);
+    for (const q of uq) unclear.add(`${version}:${q}`);
+    keyVersion = version ?? keyVersion;
+    showTab('key');
+    showKeyStatus(message);
+    titleInput.focus();
+    titleInput.select();
+  }
+} catch { /* ignore */ }
 if (params.has('paper') && list.some((p) => p.id === params.get('paper'))) openReview(params.get('paper'));

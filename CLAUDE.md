@@ -130,6 +130,14 @@ answers, find what to re-teach).
   "Scan with camera…" dialog with overlay, status, last-paper strip,
   Capture now, auto-capture toggle. A paper with no version bubbled uses the
   only keyed version (`paperVersion`).
+- **New quiz from answer key**: Quizzes page "Scan key…" / "Key photo…"
+  reads an L2 key sheet's ID strip, creates the quiz with those settings,
+  fills the bubbled version's key (`keyFromScan` in grade.js), opens the
+  key tab with the title selected. `src/capture-dialog.js` = one-shot
+  camera dialog (`captureSheet`). Test: `PAGE=newquiz-e2e tests/run.sh`.
+- Camera requests ~1080p native (`resizeMode: none`, Chrome otherwise
+  crops) and paces scans (200 ms searching, 500 ms waiting) for heat.
+  Netlify deploy: `netlify.toml` (static, CSP/security headers, no-cache).
 - `scan.html` + `src/scan-page.js`: "Test scan" page (pick photos, see answers,
   name crop, straightened sheet with rings). Takes the builder's URL params.
 - `samples/`: a downloaded sheet SVG (16Q TEJ1O) used for the Typst test page.

@@ -1,5 +1,53 @@
-import { quizzes, papers, persist, deleteAllData } from './store.js';
+import { quizzes, papers, persist, deleteAllData, makeQuiz } from './store.js';
 import { downloadBackup, restoreBackup, lastBackup, today } from './export.js';
+import { keyFromScan } from './grade.js';
+import { scanImage } from './scan/index.js';
+import { loadPhoto } from './photo.js';
+import { captureSheet } from './capture-dialog.js';
+import { playSound } from './camera.js';
+
+// ── New quiz from an answer key: the ID strip gives the sheet settings ──
+
+const keyNewStatus = document.getElementById('key-new-status');
+
+async function quizFromKey(res) {
+  if (!res?.ok) {
+    keyNewStatus.textContent = 'Can’t read the sheet.';
+    return;
+  }
+  if (!res.identified) {
+    keyNewStatus.textContent = 'Older sheet (no ID strip): create the quiz from Sheets.';
+    return;
+  }
+  const sheet = res.layout.config;
+  const quiz = makeQuiz('', sheet);
+  quiz.title = `Quiz ${new Date().toLocaleDateString()}`;
+  const v = res.version?.status === 'ok' && quiz.versions.includes(res.version.marks[0]) ? res.version.marks[0] : quiz.versions[0];
+  const { key, unclear } = keyFromScan(res, sheet.questions);
+  quiz.key[v] = key;
+  await quizzes.put(quiz);
+  const got = key.filter((a) => a.length).length;
+  const message = `New quiz from key: ${sheet.questions}Q ${sheet.choiceSet}${sheet.versions ? `, version ${v}` : ''}. Read ${got} answer${got === 1 ? '' : 's'}` +
+    (unclear.length ? `; ${unclear.length} unclear (highlighted).` : '.');
+  try { sessionStorage.setItem('omr-tool:new-quiz', JSON.stringify({ message, unclear, version: v })); } catch { /* ignore */ }
+  location.href = `quiz.html?id=${encodeURIComponent(quiz.id)}&tab=key`;
+}
+
+document.getElementById('key-new-cam').addEventListener('click', async () => {
+  keyNewStatus.textContent = '';
+  const shot = await captureSheet({ prompt: 'Show the answer key.' });
+  if (!shot) return;
+  playSound(shot.res.ok && shot.res.identified ? 'ok' : 'error');
+  await quizFromKey(shot.res);
+});
+
+document.getElementById('key-new-photo').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  keyNewStatus.textContent = 'Reading…';
+  await quizFromKey(scanImage(await loadPhoto(file)));
+});
 
 const backupStatus = document.getElementById('backup-status');
 function showLastBackup() {

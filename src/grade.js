@@ -95,3 +95,17 @@ export function parseKeyText(text, choices, n) {
   while (key.length < n) key.push([]);
   return key;
 }
+
+// A key from a scanned key sheet (first n questions). Several bubbles on a
+// key sheet = that combination is the answer; unclear marks are left blank
+// and returned so the editor can highlight them.
+export function keyFromScan(res, n) {
+  const unclear = [];
+  const key = Array.from({ length: n }, (_, q) => {
+    const r = res.questions[q];
+    if (!r) return [];
+    if (r.status === 'ambiguous') unclear.push(q);
+    return r.status === 'ok' || r.status === 'multiple' ? [responseOf(r.marks)] : [];
+  });
+  return { key, unclear };
+}
