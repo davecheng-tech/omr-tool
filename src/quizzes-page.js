@@ -1,5 +1,15 @@
 import { quizzes, papers, persist, deleteAllData } from './store.js';
 
+document.getElementById('delete-all').addEventListener('click', async () => {
+  if (!confirm('Delete ALL quizzes, answer keys, scanned papers and name images stored by this app in this browser? This can’t be undone.')) return;
+  try {
+    await deleteAllData();
+    location.reload();
+  } catch (err) {
+    alert(`Couldn’t delete: ${err.message}`);
+  }
+});
+
 const listEl = document.getElementById('quiz-list');
 const all = (await quizzes.all()).sort((a, b) => b.createdAt - a.createdAt);
 document.getElementById('quiz-empty').hidden = all.length > 0;
@@ -26,13 +36,3 @@ const kept = await persist();
 document.getElementById('storage-note').textContent = kept
   ? 'This browser has agreed to keep this data.'
   : 'This browser may clear the data if storage runs low or the site goes unused (Safari: about a week). Backup/export is coming; until then, keep the photos.';
-
-document.getElementById('delete-all').addEventListener('click', async () => {
-  if (!confirm('Delete ALL quizzes, answer keys, scanned papers and name images stored by this app in this browser? This can’t be undone.')) return;
-  try {
-    await deleteAllData();
-    location.reload();
-  } catch (err) {
-    alert(`Couldn’t delete: ${err.message}`);
-  }
-});

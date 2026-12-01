@@ -19,7 +19,15 @@ function open() {
       db.createObjectStore('quizzes', { keyPath: 'id' });
       db.createObjectStore('papers', { keyPath: 'id' }).createIndex('quizId', 'quizId');
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      const db = req.result;
+      // Another tab is deleting or upgrading the database: let it.
+      db.onversionchange = () => {
+        db.close();
+        opening = null;
+      };
+      resolve(db);
+    };
     req.onerror = () => reject(req.error);
   });
   return opening;
