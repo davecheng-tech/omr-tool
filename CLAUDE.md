@@ -226,6 +226,11 @@ Open items, roughly by value:
   max-darkness merge.
 - PWA/offline install (manifest + service worker; note CSP).
 - Duplicate-scan detection; typed student names (CSV uses label only).
+- Version with no key: if a paper bubbles a version whose key is empty
+  (e.g. B when only A is keyed), it grades 0/0 "–" with no flag. Preferred
+  fix (user deferred to save deploys): show "no key for B" and count it in
+  Check. Versions follow the sheet (version bubbles), not entered keys;
+  single-version quizzes hide all version UI.
 - Benchmark plain-JS reader vs OpenCV.js (user agreed to defer).
 - License not chosen (README says "Not yet chosen").
 - L1 photos (`test-photos/s1–s5`, ~85 MB) unused since L1 was dropped; user
