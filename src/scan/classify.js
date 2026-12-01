@@ -14,6 +14,7 @@ export const THRESHOLDS = {
   rival: 0.6,      // a second bubble above this fraction of the top one is a rival
   lone: 0.33,      // a lighter mark still counts if the rest of its row is clean...
   clean: 0.12,     // ...meaning every other bubble is below this
+  hint: 0.1,       // in an otherwise blank row, this much darkness gets flagged
 };
 
 export function classify(measured) {
@@ -33,7 +34,14 @@ export function classify(measured) {
     const [top, second] = ranked;
     const unreadable = ranked.length < fills.length;
     const res = (status, marks) => ({ status, marks, fills });
-    if (!top || top.f < THRESHOLDS.faint) return res(unreadable ? 'ambiguous' : 'blank', []);
+    if (!top || top.f < THRESHOLDS.faint) {
+      if (unreadable) return res('ambiguous', []);
+      // Looks blank, but a bubble is a little darker than this sheet's blanks:
+      // possibly a fill washed out by glare. Ask rather than call it blank.
+      // (Tried: "letter hidden" via low speckle. Too noisy; flagged blanks.)
+      const suspect = ranked.find((x) => x.f >= THRESHOLDS.hint);
+      return suspect ? res('ambiguous', [suspect.choice]) : res('blank', []);
+    }
     const s = second ? second.f : 0;
     const rivalry = Math.max(THRESHOLDS.faint, top.f * THRESHOLDS.rival);
     const rivals = ranked.filter((x) => x !== top && x.f >= rivalry);

@@ -53,7 +53,7 @@ function search(gray, cands, pairs, rings, solids, stats) {
     const by = br.cy - bl.cy;
     for (const ring of rings) {
       if (stats.sets >= MAX_SETS) return null;
-      if (ring === bl || ring === br || ring.area > bl.area * 6 || ring.area < bl.area / 6) continue;
+      if (ring === bl || ring === br || ring.area > bl.area * 10 || ring.area < bl.area / 10) continue;
       // Fiducial centres are >= 52 mm apart across and >= 15 mm down
       // (8.7 and 2.5 fiducial widths); allow for tilt.
       const side = Math.sqrt(ring.area);
@@ -65,11 +65,14 @@ function search(gray, cands, pairs, rings, solids, stats) {
       const ly = ring.cy - bl.cy;
       const cos = (lx * bx + ly * by) / (Math.hypot(lx, ly) * Math.hypot(bx, by));
       if (Math.abs(cos) > 0.6 || bx * ly - by * lx >= 0) continue;
-      // A rectangle seen in perspective is close to a parallelogram. Try
+      // A rectangle seen in perspective is roughly a parallelogram. Try
       // every candidate near the predicted top-right, nearest first: a filled
       // bubble can sit closer to that spot than the real corner does.
-      const px = ring.cx + br.cx - bl.cx;
-      const py = ring.cy + br.cy - bl.cy;
+      // Steep shots shrink the far edge: scale the top edge by the apparent
+      // size ratio of the top-left and bottom-left marks.
+      const r = Math.min(2.5, Math.max(0.4, Math.sqrt(ring.area / bl.area)));
+      const px = ring.cx + (br.cx - bl.cx) * r;
+      const py = ring.cy + (br.cy - bl.cy) * r;
       const tol = 0.3 * Math.max(d(bl, br), d(ring, bl));
       const trs = solids
         .filter((c) => c !== bl && c !== br && Math.hypot(c.cx - px, c.cy - py) < tol)
@@ -173,20 +176,30 @@ function readAt(gray, Hu, du, dv, pitch, k) {
     if (vals.some((v) => !Number.isFinite(v))) return null;
     cells.push(vals.reduce((x, y) => x + y, 0) / vals.length);
   }
+  // Paper level at each cell boundary. Glare on toner or a shadow can make
+  // one end of the strip much lighter, so each cell is compared with the
+  // brightest paper among the nearby boundaries, not one global level.
   const gaps = [];
-  for (let i = 0; i <= ID_CELLS; i++) {
-    const v = at(ID_SPAN[0] + i * pitch, 1);
-    if (Number.isFinite(v)) gaps.push(v);
+  for (let i = 0; i <= ID_CELLS; i++) gaps.push(at(ID_SPAN[0] + i * pitch, 1));
+  if (gaps.some((v) => !Number.isFinite(v))) return null;
+  const contrast = cells.map((v, i) => {
+    const near = gaps.slice(Math.max(0, i - 2), Math.min(gaps.length, i + 4));
+    return 1 - v / Math.max(...near);
+  });
+  // Printed cells are crisp: contrasts fall into two clearly separated
+  // groups (ink, paper). Random marks under the line give a continuum.
+  const sorted = [...contrast].sort((x, y) => x - y);
+  let gap = 0;
+  let thr = 0;
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] - sorted[i - 1] > gap) {
+      gap = sorted[i] - sorted[i - 1];
+      thr = (sorted[i] + sorted[i - 1]) / 2;
+    }
   }
-  gaps.sort((x, y) => x - y);
-  const paper = gaps[Math.floor(gaps.length * 0.8)];
-  const darkest = Math.min(...cells);
-  if (!(darkest < paper * 0.65)) return null;
-  // Printed cells are crisp: each must be clearly ink or clearly paper.
-  // Random marks under the line (text, scribbles) give in-between values.
-  const level = cells.map((v) => (paper - v) / (paper - darkest));
-  if (level.some((q) => q > 0.35 && q < 0.6)) return null;
-  return decodeSheetId(level.map((q) => (q >= 0.6 ? 1 : 0)));
+  const range = sorted[sorted.length - 1] - sorted[0];
+  if (!(sorted[sorted.length - 1] > 0.3 && gap > 0.1 && gap > range * 0.35)) return null;
+  return decodeSheetId(contrast.map((c) => (c > thr ? 1 : 0)));
 }
 
 // Debug aid: why would `search` skip this ordered set (TL, TR, BR, BL)?

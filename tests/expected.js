@@ -30,3 +30,12 @@ export const SHEETS = {
 };
 
 export const CONDITIONS = ['flat', 'angle', 'uneven', 'rotated'];
+
+// Layout L2 sheets (ID strip), printed from tests/print/l2-test-sheets.typ.
+// Scanned with NO settings: they must identify themselves.
+import { CARDS } from './print/cards.js';
+
+export const L2_SHEETS = Object.fromEntries(
+  Object.entries(CARDS).map(([k, c]) => [k, { config: c.config, answers: c.answers, version: c.version ?? null, identify: true }]),
+);
+export const L2_CONDITIONS = ['flat', 'angled', 'far'];

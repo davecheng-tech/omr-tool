@@ -1,6 +1,6 @@
 import { computeLayout } from '../src/layout.js';
 import { scanImage } from '../src/scan/index.js';
-import { SHEETS, CONDITIONS } from './expected.js';
+import { SHEETS, CONDITIONS, L2_SHEETS, L2_CONDITIONS } from './expected.js';
 
 const params = new URLSearchParams(location.search);
 const only = params.get('only');
@@ -69,9 +69,13 @@ async function saveDebug(name, px, res) {
 
 const totals = { correct: 0, flagged: 0, wrong: 0, failed: 0 };
 
-for (const [sheet, spec] of Object.entries(SHEETS)) {
+const runs = [
+  ...Object.entries(SHEETS).map(([k, v]) => [k, v, CONDITIONS]),
+  ...Object.entries(L2_SHEETS).map(([k, v]) => [k, v, L2_CONDITIONS]),
+];
+for (const [sheet, spec, conditions] of runs) {
   const layout = computeLayout(spec.config);
-  for (const cond of CONDITIONS) {
+  for (const cond of conditions) {
     const name = `${sheet}-${cond}`;
     if (only && !name.startsWith(only)) continue;
     let px;
@@ -84,7 +88,7 @@ for (const [sheet, spec] of Object.entries(SHEETS)) {
     const t0 = performance.now();
     let res;
     try {
-      res = scanImage(px, { fallback: layout });
+      res = scanImage(px, spec.identify ? {} : { fallback: layout });
     } catch (err) {
       totals.failed++;
       log(`<span class="bad">${name}: ERROR ${err.message}\n${err.stack}</span>`);
@@ -94,7 +98,7 @@ for (const [sheet, spec] of Object.entries(SHEETS)) {
     if (debug) await saveDebug(name, px, res);
     if (!res.ok) {
       totals.failed++;
-      log(`<span class="bad">${name}: FAILED ${res.reason}</span> (${res.fiducials?.candidates?.length ?? 0} candidates)`);
+      log(`<span class="bad">${name}: FAILED ${res.reason}</span> ${JSON.stringify(res.idStats ?? {})} cands=${res.candidates?.length ?? 0} hollow=${res.candidates?.filter((c) => c.hollow).length ?? 0}`);
       continue;
     }
     if (raw) {
@@ -123,7 +127,16 @@ for (const [sheet, spec] of Object.entries(SHEETS)) {
       }
     };
     // L1 sheets have no ID strip; reading one would be a false positive.
-    if (res.identified) { w++; issues.push('<span class="bad">identified an ID strip on an L1 sheet</span>'); }
+    // L2 sheets must identify as exactly the printed settings.
+    if (!spec.identify && res.identified) { w++; issues.push('<span class="bad">identified an ID strip on an L1 sheet</span>'); }
+    if (spec.identify) {
+      const c = res.layout.config;
+      const e = layout.config;
+      if (c.questions !== e.questions || c.choiceSet !== e.choiceSet || c.versions !== e.versions || c.nameField !== e.nameField || res.layout.columns !== layout.columns) {
+        w++;
+        issues.push(`<span class="bad">identified as the wrong sheet: ${JSON.stringify(c)}</span>`);
+      }
+    }
     res.questions.forEach((q, i) => check(`Q${q.n}`, q, spec.answers[i]));
     if (layout.versionBubbles.length) check('version', res.version, spec.version);
     totals.correct += c;

@@ -146,22 +146,27 @@ Known flags (expected, need teacher review): s1 version bubble half-filled
 under glare; s3 Q14 X'd-out C reads as dark as the filled D (`multiple`);
 one very light pencil mark on s2.
 
-## Next step: real-world L2 test photos, then step 3
+## Real-world L2 results (2026-12-01)
 
-The user is printing L2 sheets (100% scale) and photographing each flat,
-angled, and far (card ~1/3 of frame), named `t1-flat.jpg` etc.:
+Photos `test-photos/t1..t5-{flat,angled,far}.jpg` (sheets from
+`tests/print/l2-test-sheets.typ`; expected answers in `tests/print/cards.js`).
+**All 15 identified from the ID strip with no settings, every one as the
+correct sheet.** Fixes this needed: per-cell local paper level in the strip
+(toner glare), keystone-aware top-right prediction, wider size ratio.
 
-| Sheet | Settings | Fill |
-|---|---|---|
-| t1 | 25Q A–E, versions A–B, name, title | cycle A–E, version B |
-| t2 | 10Q T/F, no versions, no title | T,F,T,F… |
-| t3 | 50Q A–D, versions A–D | cycle A–D, version C |
-| t4 | 100Q A–E | Q1–10 cycle A–E, rest blank |
-| t5 | 16Q card embedded in a Typst page at 100% | TEJ1O key |
+Reading: 7 wrong, all the same failure: **glare on graphite** makes a pencil
+fill photograph as light as blank paper (t1-flat Q14/Q15/version, t1-angled
+Q25, t3-flat Q35/Q36/version; e.g. filled 12% vs blank 8–11% darkness). The
+same bubbles read or flag fine in the other photos of the sheet (t3-far 51/51).
+Mitigation so far: an otherwise-blank row with a bubble ≥0.1 darker than
+blank is flagged. Tried and rejected: "letter hidden" speckle test (flagged
+many true blanks). Ideas: live-camera glare detection/warning, combining two
+frames, photo guidance (avoid overhead light reflecting off the sheet).
 
-Add these to `tests/expected.js` and assert they are *identified* (no
-fallback). Not yet eyeballed in a browser: the scanner page's L2 flow.
-Then step 3: quizzes + keys + grading + review/override, IndexedDB storage.
+## Next step: step 3
+
+Quizzes + keys + grading + review/override, IndexedDB storage. The scanner
+page's L2 flow is loaded without errors but not yet tried by the user.
 
 ## Roadmap
 
