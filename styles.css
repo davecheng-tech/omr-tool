@@ -251,6 +251,7 @@ button.small { padding: 4px 10px; font-size: 13px; }
 .key-row.group-start { margin-top: 10px; }
 .key-row.key-empty .ans-n { color: var(--warn); font-weight: 700; }
 .key-note { font-size: 13px; color: var(--warn); }
+input.key-text { width: 110px; padding: 4px 6px; font-family: ui-monospace, Menlo, monospace; }
 .key-row { display: flex; align-items: center; gap: 6px; }
 .key-row .ans-n { width: 2.5ch; }
 .key-bubble { width: 34px; height: 34px; border-radius: 50%; padding: 0; font-size: 13px; }

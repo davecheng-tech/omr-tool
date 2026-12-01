@@ -1,5 +1,14 @@
 // Grading is computed from stored answers every time, so key changes and
 // overrides apply instantly. Pure functions, no storage.
+//
+// Key format: quiz.key[version][q] is a list of accepted responses. A
+// response is the set of bubbles a student must fill, as sorted letters:
+//   ['A', 'C']    A or C is correct
+//   ['AD']        exactly A and D (matching questions)
+//   ['AD', 'AE']  either combination
+
+// A student's marks as a response string: ['D', 'A'] -> 'AD'.
+export const responseOf = (marks) => [...new Set(marks)].sort().join('');
 
 // Which version key to use for a paper, or null if it can't be decided.
 export function paperVersion(quiz, paper) {
@@ -7,9 +16,9 @@ export function paperVersion(quiz, paper) {
   return quiz.versions.includes(paper.version) ? paper.version : null;
 }
 
-// { version, score, max, items: [{ answer, accepted, correct, points, possible }] }
-// A question with no accepted answers isn't scored. More than one mark is
-// wrong. score is null when the version is unknown.
+// { version, score, max, items: [{ answer, response, accepted, correct, points, possible }] }
+// A question with no accepted responses isn't scored. score is null when the
+// version is unknown.
 export function gradePaper(quiz, paper) {
   const version = paperVersion(quiz, paper);
   const n = quiz.points.length;
@@ -21,19 +30,56 @@ export function gradePaper(quiz, paper) {
   for (let i = 0; i < n; i++) {
     const accepted = key[i] ?? [];
     const answer = paper.answers[i] ?? [];
+    const response = responseOf(answer);
     const possible = accepted.length ? quiz.points[i] ?? 1 : 0;
-    const correct = accepted.length > 0 && answer.length === 1 && accepted.includes(answer[0]);
+    const correct = accepted.length > 0 && response !== '' && accepted.includes(response);
     const points = correct ? possible : 0;
     score += points;
     max += possible;
-    items.push({ answer, accepted, correct, points, possible });
+    items.push({ answer, response, accepted, correct, points, possible });
   }
   return { version, score, max, items };
 }
 
+// Does question q expect more than one bubble (in any version's key)?
+export function expectsCombo(quiz, q) {
+  return quiz.versions.some((v) => (quiz.key[v][q] ?? []).some((r) => r.length > 1));
+}
+
 export function needsReview(paper, quiz) {
   const n = quiz.points.length;
-  const flagged = paper.statuses.slice(0, n).filter((s) => s === 'ambiguous' || s === 'multiple').length;
+  let flagged = 0;
+  for (let q = 0; q < n; q++) {
+    const s = paper.statuses[q];
+    if (s === 'ambiguous' || (s === 'multiple' && !expectsCombo(quiz, q))) flagged++;
+  }
   const version = quiz.versions.length > 1 && !paperVersion(quiz, paper) ? 1 : 0;
   return flagged + version;
+}
+
+// One question's accepted responses from text: "A / C", "AD", "AD/AE", "-".
+// Letters outside `choices` are dropped; each response is sorted, unique.
+export function parseResponses(text, choices) {
+  const valid = new Set(choices);
+  const out = [];
+  for (const part of String(text).toUpperCase().split(/[/|]/)) {
+    const r = responseOf([...part].filter((c) => valid.has(c)));
+    if (r && !out.includes(r)) out.push(r);
+  }
+  return out;
+}
+
+export const formatResponses = (accepted) => accepted.join(' / ');
+
+// A whole key from pasted text. Without spaces/commas/digits it's one
+// character per question ("CBDA-E", "-" = blank). Otherwise tokens, with
+// question numbers ignored: "1C 2AD 3B/D 4-" or "C, AD, B/D".
+export function parseKeyText(text, choices, n) {
+  const s = String(text).toUpperCase().trim();
+  let tokens;
+  if (!/[\s,;\d]/.test(s)) tokens = [...s];
+  else tokens = s.split(/[\s,;]+|(?<=\D)(?=\d)/).map((t) => t.replace(/^\d+[.):]?/, '')).filter(Boolean);
+  const key = tokens.slice(0, n).map((t) => (t === '-' ? [] : parseResponses(t, choices)));
+  while (key.length < n) key.push([]);
+  return key;
 }

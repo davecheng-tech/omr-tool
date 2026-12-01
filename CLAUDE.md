@@ -94,8 +94,10 @@ answers, find what to re-teach).
 - **Quizzes (step 3)**: `src/store.js` (IndexedDB `omr-tool` v1: `quizzes`,
   `papers` indexed by quizId; `persist()`), `src/grade.js` (pure; grades are
   recomputed from stored answers, so key edits/overrides apply instantly;
-  >1 mark = wrong; unkeyed question = unscored; points per question;
-  multiple accepted answers), `src/photo.js` (file → pixels, JPEG).
+  key[v][q] = list of accepted *responses*, each a sorted letter string:
+  ['A','C'] = A or C, ['AD'] = exactly A+D (matching sections), ['AD','AE'];
+  student response = sorted marks; unkeyed question = unscored; points per
+  question; `parseKeyText` handles "CBDA" and "1C 2AD 3B/D"), `src/photo.js` (file → pixels, JPEG).
   `quizzes.html` lists quizzes; builder's "Create quiz with this sheet"
   makes one. `quiz.html?id=` (+ `&paper=` / `&tab=key`): scan papers (any
   sheet with same choices and ≥ the quiz's questions), papers list (name

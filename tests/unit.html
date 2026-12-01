@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Unit Tests</title></head>
+<body>
+  <pre id="out"></pre>
+  <script type="module">
+    import { gradePaper, parseKeyText, parseResponses, responseOf, needsReview } from '../src/grade.js';
+    const lines = [];
+    let fails = 0;
+    const eq = (name, got, want) => {
+      const ok = JSON.stringify(got) === JSON.stringify(want);
+      if (!ok) fails++;
+      lines.push(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `\n     got  ${JSON.stringify(got)}\n     want ${JSON.stringify(want)}`}`);
+    };
+    const C = ['A', 'B', 'C', 'D', 'E'];
+    eq('responseOf sorts, dedupes', responseOf(['D', 'A', 'D']), 'AD');
+    eq('parseResponses alternatives', parseResponses('a / c', C), ['A', 'C']);
+    eq('parseResponses combo', parseResponses('da', C), ['AD']);
+    eq('parseResponses combos', parseResponses('AD/EA | ad', C), ['AD', 'AE']);
+    eq('parseResponses invalid letters dropped', parseResponses('AXZ', C), ['A']);
+    eq('parseKeyText compact', parseKeyText('CBD-E', C, 6), [['C'], ['B'], ['D'], [], ['E'], []]);
+    eq('parseKeyText numbered', parseKeyText('1C 2AD 3B/D 4-', C, 4), [['C'], ['AD'], ['B', 'D'], []]);
+    eq('parseKeyText numbers glued', parseKeyText('1C2AD3B', C, 3), [['C'], ['AD'], ['B']]);
+    eq('parseKeyText commas', parseKeyText('C, AD, B/D', C, 3), [['C'], ['AD'], ['B', 'D']]);
+    eq('parseKeyText empty', parseKeyText('', C, 2), [[], []]);
+
+    const quiz = { versions: ['A'], key: { A: [['A', 'C'], ['AD'], ['AD', 'AE'], [], ['B']] }, points: [1, 2, 1, 1, 1] };
+    const paper = (answers, statuses = answers.map(() => 'ok')) => ({ answers, statuses, version: null });
+    const g = gradePaper(quiz, paper([['C'], ['D', 'A'], ['A', 'E'], ['B'], ['B', 'C']]));
+    eq('grade: alt, combo, alt-combo, unkeyed, wrong double', g.items.map((i) => i.correct), [true, true, true, false, false]);
+    eq('grade: score/max', [g.score, g.max], [4, 5]);
+    eq('grade: partial combo is wrong', gradePaper(quiz, paper([[], ['A'], [], [], []])).items[1].correct, false);
+    eq('grade: superset of combo is wrong', gradePaper(quiz, paper([[], ['A', 'D', 'E'], [], [], []])).items[1].correct, false);
+    eq('review: double mark not flagged where combo expected',
+      needsReview(paper([['A'], ['A', 'D'], ['A', 'E'], [], ['B', 'C']], ['ok', 'multiple', 'multiple', 'ok', 'multiple']), quiz), 1);
+
+    lines.push(`\n${fails ? `${fails} FAILED` : 'all passed'}`);
+    document.getElementById('out').textContent = lines.join('\n');
+    await fetch('/results', { method: 'POST', body: lines.join('\n') });
+  </script>
+</body>
+</html>

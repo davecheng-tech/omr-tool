@@ -1,10 +1,9 @@
 import { computeLayout } from './layout.js';
-import { parseKey } from './render-svg.js';
 import { configToParams } from './params.js';
 import { scanImage } from './scan/index.js';
 import { rectify } from './scan/rectify.js';
 import { quizzes, papers, newId, persist, IMAGE_PX_PER_MM } from './store.js';
-import { gradePaper, needsReview, paperVersion } from './grade.js';
+import { gradePaper, needsReview, paperVersion, expectsCombo, responseOf, parseResponses, formatResponses, parseKeyText } from './grade.js';
 import { loadPhoto, toJpeg, nextFrame } from './photo.js';
 
 const $ = (id) => document.getElementById(id);
@@ -250,14 +249,14 @@ function renderReview() {
     pl.questions[q].bubbles.forEach((b, j) => {
       const [x, y] = paper.bubbleMm[q]?.[j] ?? [b.x, b.y];
       const marked = paper.answers[q].includes(b.choice);
-      const isKey = item?.accepted.includes(b.choice);
+      const isKey = item?.accepted.some((r) => r.includes(b.choice));
       const c = document.createElementNS(SVG, 'circle');
       c.setAttribute('cx', x);
       c.setAttribute('cy', y);
       c.setAttribute('r', r);
       // Unscored (no key answer) or ungraded (no version): neutral blue.
       const scored = item && item.possible > 0;
-      c.setAttribute('class', `ring${marked ? (scored ? (item.correct ? ' good' : ' bad') : ' marked') : ''}${!marked && isKey ? ' key' : ''}${flagged(paper.statuses[q]) ? ' flag' : ''}`);
+      c.setAttribute('class', `ring${marked ? (scored ? (item.correct ? ' good' : ' bad') : ' marked') : ''}${!marked && isKey ? ' key' : ''}${paper.statuses[q] === 'ambiguous' || (paper.statuses[q] === 'multiple' && !expectsCombo(quiz, q)) ? ' flag' : ''}`);
       c.addEventListener('click', () => setAnswer(q, b.choice));
       svg.append(c);
     });
@@ -281,21 +280,28 @@ function renderReview() {
     const item = g.items[q];
     const li = document.createElement('li');
     const st = paper.statuses[q];
-    li.className = `ans ${flagged(st) ? 'ans-ambiguous' : ''}`;
-    const v = Object.assign(document.createElement('span'), { className: 'ans-v', textContent: paper.answers[q].join('+') || '–' });
+    const flag = st === 'ambiguous' || (st === 'multiple' && !expectsCombo(quiz, q));
+    li.className = `ans ${flag ? 'ans-ambiguous' : ''}`;
+    const v = Object.assign(document.createElement('span'), { className: 'ans-v', textContent: responseOf(paper.answers[q]) || '–' });
     if (item?.possible) v.classList.add(item.correct ? 'good-text' : 'bad-text');
     else if (item) li.title = 'No key answer: not scored';
     li.append(Object.assign(document.createElement('span'), { className: 'ans-n', textContent: String(q + 1) }), v);
-    if (flagged(st)) li.title = st === 'multiple' ? 'More than one mark' : 'Unclear mark';
+    if (flag) li.title = st === 'multiple' ? 'More than one mark' : 'Unclear mark';
     ol.append(li);
   }
 }
 
 const flagged = (s) => s === 'ambiguous' || s === 'multiple';
 
+// Tap replaces the answer (or clears it). On questions whose key expects
+// several bubbles, tap toggles one bubble so combinations can be built.
 async function setAnswer(q, choice) {
   const was = current.answers[q];
-  current.answers[q] = was.length === 1 && was[0] === choice ? [] : [choice];
+  if (expectsCombo(quiz, q)) {
+    current.answers[q] = was.includes(choice) ? was.filter((c) => c !== choice) : [...was, choice].sort();
+  } else {
+    current.answers[q] = was.length === 1 && was[0] === choice ? [] : [choice];
+  }
   current.statuses[q] = 'override';
   await papers.put(current);
   renderReview();
@@ -311,6 +317,8 @@ async function setVersion(choice) {
 // ── Answer key ──────────────────────────────────────────────────────────
 
 const unclear = new Set(); // "version:question" left blank by a key-sheet scan
+// Single letters first (A, C), then combinations (AD, AE).
+const sortResponses = (rs) => [...rs].sort((a, b) => a.length - b.length || a.localeCompare(b));
 
 function renderKey() {
   const seg = $('key-versions');
@@ -335,15 +343,30 @@ function renderKey() {
       b.setAttribute('aria-pressed', String(key[q].includes(choice)));
       b.setAttribute('aria-label', `Question ${q + 1} ${choice}`);
       b.addEventListener('click', async () => {
-        key[q] = key[q].includes(choice) ? key[q].filter((c) => c !== choice) : [...key[q], choice].sort();
-        b.setAttribute('aria-pressed', String(key[q].includes(choice)));
-        row.classList.toggle('key-empty', !key[q].length);
-        unclear.delete(`${keyVersion}:${q}`);
-        row.querySelector('.key-note')?.remove();
-        await saveQuiz();
+        // Letter buttons toggle single-letter answers; combinations stay.
+        key[q] = key[q].includes(choice) ? key[q].filter((r) => r !== choice) : [...key[q], choice];
+        await rowChanged();
       });
       row.append(b);
     }
+    const text = Object.assign(document.createElement('input'), { type: 'text', className: 'key-text', value: formatResponses(key[q]), spellcheck: false });
+    text.setAttribute('aria-label', `Question ${q + 1} accepted answers`);
+    text.setAttribute('autocapitalize', 'characters');
+    text.placeholder = 'e.g. AD';
+    text.addEventListener('change', async () => {
+      key[q] = parseResponses(text.value, layout.choices);
+      await rowChanged();
+    });
+    row.append(text);
+    const rowChanged = async () => {
+      key[q] = sortResponses(key[q]);
+      for (const btn of row.querySelectorAll('.key-bubble')) btn.setAttribute('aria-pressed', String(key[q].includes(btn.textContent)));
+      text.value = formatResponses(key[q]);
+      row.classList.toggle('key-empty', !key[q].length);
+      unclear.delete(`${keyVersion}:${q}`);
+      row.querySelector('.key-note')?.remove();
+      await saveQuiz();
+    };
     const pts = Object.assign(document.createElement('input'), { type: 'number', min: 0, step: 0.5, value: quiz.points[q], className: 'key-points' });
     pts.setAttribute('aria-label', `Question ${q + 1} points`);
     pts.addEventListener('change', async () => {
@@ -393,14 +416,14 @@ function showKeyStatus(message, withUndo = false) {
 }
 
 $('key-apply').addEventListener('click', async () => {
-  const answers = parseKey($('key-paste').value, layout.choices, N);
-  const n = answers.filter(Boolean).length;
+  const parsed = parseKeyText($('key-paste').value, layout.choices, N);
+  const n = parsed.filter((a) => a.length).length;
   if (!n) {
     showKeyStatus(`Type or paste a key first, e.g. ${layout.choices.slice(0, 4).join('')}… or 1${layout.choices[0]} 2${layout.choices[1]}…`);
     return;
   }
   if (!confirmReplace(keyVersion)) return;
-  await replaceKey(keyVersion, answers.map((a) => (a ? [a] : [])), `Version ${keyVersion}: ${n} of ${N} answers set from the pasted key.`);
+  await replaceKey(keyVersion, parsed, `Version ${keyVersion}: ${n} of ${N} answers set from the pasted key.`);
   $('key-paste').value = '';
 });
 
@@ -427,7 +450,8 @@ $('key-scan').addEventListener('change', async (e) => {
     const r = res.questions[q];
     if (!r) return [];
     if (r.status === 'ambiguous') { nUnclear++; unclear.add(`${v}:${q}`); }
-    return r.status === 'ok' || r.status === 'multiple' ? [...r.marks] : [];
+    // Several bubbles on a key sheet = that combination is the answer.
+    return r.status === 'ok' || r.status === 'multiple' ? [responseOf(r.marks)] : [];
   });
   const got = newKey.filter((a) => a.length).length;
   await replaceKey(v, newKey, `Version ${v}: read ${got} of ${N} answers from the key sheet` +
