@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Camera End-to-End</title>
+  <style>body { margin: 0; } iframe { width: 100%; height: 100vh; border: 0; }</style>
+</head>
+<body>
+  <!-- Live-camera flow with Chrome's fake webcam playing tests/out/fakecam/stream.mjpeg
+       (the set1 student photos with empty-desk gaps). Run:
+       CHROME_FLAGS="--use-fake-ui-for-media-stream --use-fake-device-for-media-stream
+         --use-file-for-fake-video-capture=$PWD/tests/out/fakecam/stream.mjpeg"
+       PAGE=camera-e2e tests/run.sh -->
+  <iframe id="f"></iframe>
+  <script type="module">
+    import { computeLayout } from '../src/layout.js';
+    import { quizzes, papers, makeQuiz } from '../src/store.js';
+    import { CARDS } from './print/cards.js';
+    import { responseOf, formatResponse } from '../src/grade.js';
+    const out = [];
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const wait = async (fn, ms) => { const t = Date.now(); for (;;) { const v = fn(); if (v) return v; if (Date.now() - t > ms) return null; await sleep(150); } };
+    try {
+      const quiz = makeQuiz('Camera test', computeLayout(CARDS.t1.config).config);
+      await quizzes.put(quiz);
+      const frame = document.getElementById('f');
+      frame.src = `../quiz.html?id=${quiz.id}`;
+      await new Promise((r) => frame.addEventListener('load', r, { once: true }));
+      const doc = frame.contentDocument;
+      frame.contentWindow.confirm = () => true;
+      await wait(() => doc.getElementById('cam-open'), 10000);
+
+      // Key from the photographed key sheet.
+      doc.querySelector('[data-tab="key"]').click();
+      const dt = new DataTransfer();
+      dt.items.add(new File([await (await fetch('../test-photos/set1-answer_key.jpg')).blob()], 'set1-answer_key.jpg', { type: 'image/jpeg' }));
+      const keyInput = doc.getElementById('key-scan');
+      keyInput.files = dt.files;
+      keyInput.dispatchEvent(new Event('change'));
+      await wait(() => /read \d+ of/.test(doc.getElementById('key-status').textContent), 30000);
+      out.push(`key: ${doc.getElementById('key-status').textContent.replace('Undo', '').trim()}`);
+      const q = await quizzes.get(quiz.id);
+      out.push(`key A: ${q.key.A.map((a) => a.join('/') || '-').join(' ')}`);
+
+      // Live camera.
+      doc.querySelector('[data-tab="papers"]').click();
+      doc.getElementById('cam-open').click();
+      const trail = [];
+      const t0 = Date.now();
+      const done = await wait(() => {
+        const s = doc.getElementById('cam-status').textContent;
+        if (s && trail[trail.length - 1]?.s !== s) trail.push({ t: ((Date.now() - t0) / 1000).toFixed(1), s });
+        return /5 saved/.test(doc.getElementById('cam-last').textContent);
+      }, 90000);
+      out.push(`camera: ${done ? 'saved 5' : 'TIMEOUT'} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+      out.push('status trail:');
+      for (const x of trail) out.push(`  ${x.t}s ${x.s}`);
+      doc.getElementById('cam-close').click();
+      await sleep(500);
+      const list = (await papers.byQuiz(quiz.id)).sort((a, b) => a.createdAt - b.createdAt);
+      const { gradePaper, needsReview } = await import('../src/grade.js');
+      out.push(`papers: ${list.length}`);
+      for (const p of list) {
+        const g = gradePaper(q, p);
+        out.push(`  ${g.score == null ? 'version?' : `${g.score}/${g.max}`} v=${p.version ?? '-'} check=${needsReview(p, q)} | ${p.answers.slice(0, 16).map((a, i) => `${i + 1}${formatResponse(responseOf(a)) || '-'}${p.statuses[i] === 'ok' || p.statuses[i] === 'blank' ? '' : '?'}`).join(' ')}`);
+      }
+      out.push(`quiz: ${quiz.id}`);
+    } catch (e) {
+      out.push(`ERROR ${e.message}\n${e.stack}`);
+    }
+    await fetch('/results', { method: 'POST', body: out.join('\n') });
+  </script>
+</body>
+</html>

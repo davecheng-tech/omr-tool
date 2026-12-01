@@ -121,6 +121,15 @@ answers, find what to re-teach).
   Data URLs are decoded by hand (CSP blocks fetch). Quiz page header has
   export links; Quizzes page has Back up everything / Restore / last
   backup time (localStorage) / delete all.
+- **Live camera (step 5b)**: `src/camera.js` `LiveScanner` (getUserMedia,
+  camera picker remembered in localStorage, prefers phone/rear/doc cameras
+  over FaceTime; frames ≤2048 px scanned in `src/scan/worker.js`); cycle
+  search → steady (2 agreeing detections, <2% movement) → collect ≤2 s,
+  keep frame with fewest unclear marks → capture + beep → wait until the
+  sheet leaves (2 misses) or answers differ ≥15% (sheet swapped). Quiz page
+  "Scan with camera…" dialog with overlay, status, last-paper strip,
+  Capture now, auto-capture toggle. A paper with no version bubbled uses the
+  only keyed version (`paperVersion`).
 - `scan.html` + `src/scan-page.js`: "Test scan" page (pick photos, see answers,
   name crop, straightened sheet with rings). Takes the builder's URL params.
 - `samples/`: a downloaded sheet SVG (16Q TEJ1O) used for the Typst test page.
@@ -195,12 +204,17 @@ frames, photo guidance (avoid overhead light reflecting off the sheet).
 
 ## Next step: step 5
 
-Backup/export is done. Remaining: live camera capture (auto-capture when
-the 4 fiducials are steady; glare warning would help, see real-world
-results) and PWA/offline install. Also open: duplicate-scan detection,
+Backup/export and live camera are done (camera not yet tried by the user on
+real hardware: Continuity Camera / Desk View, iPad). Remaining: PWA/offline
+install (and hosting so iPads can reach it). Also open: duplicate-scan detection,
 typed names.
-Tests: `PAGE=unit tests/run.sh` (grading, parsing, stats) and
-`PAGE=quiz-e2e tests/run.sh` (quiz flow incl. Results tab).
+Tests: `PAGE=unit tests/run.sh` (grading, parsing, stats),
+`PAGE=quiz-e2e tests/run.sh` (quiz flow incl. Results, backup round trip),
+`tests/fakecam.sh` (live camera via Chrome's fake webcam playing the set1
+photos: key scanned from set1-answer_key.jpg, 5 students captured once
+each in ~22 s). Headless camera needs GPU: run.sh no longer passes
+--disable-gpu. set1 photos (`test-photos/set1-*`): key = TEJ1O 16 answers,
+version A; students' intended answers not recorded.
 
 ## Roadmap
 

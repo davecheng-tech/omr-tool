@@ -3,10 +3,11 @@ import { configToParams } from './params.js';
 import { scanImage } from './scan/index.js';
 import { rectify } from './scan/rectify.js';
 import { quizzes, papers, newId, persist, IMAGE_PX_PER_MM } from './store.js';
-import { gradePaper, needsReview, paperVersion, expectsCombo, responseOf, parseResponses, formatResponse, formatResponses, parseKeyText } from './grade.js';
+import { gradePaper, needsReview, unclearCount, paperVersion, expectsCombo, responseOf, parseResponses, formatResponse, formatResponses, parseKeyText } from './grade.js';
 import { loadPhoto, toJpeg, nextFrame } from './photo.js';
 import { analyze, responseList } from './analysis.js';
 import { scoresCsv, itemAnalysisCsv, downloadBackup, download, slug, today } from './export.js';
+import { LiveScanner, listCameras, preferredCamera, cameraError } from './camera.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -95,17 +96,28 @@ async function scanPaper(file) {
   const px = await loadPhoto(file);
   const res = scanImage(px, { fallback: layout });
   if (!res.ok) return scanError(file.name, REASONS[res.reason] ?? res.reason);
+  const problem = sheetProblem(res);
+  if (problem) return scanError(file.name, problem);
+  return buildPaper(px, res, file.name);
+}
+
+// Any sheet with the same choices and at least as many questions works.
+function sheetProblem(res) {
   const got = res.layout.config;
-  // Any sheet with the same choices and at least as many questions works.
   if (got.choiceSet !== layout.config.choiceSet || got.questions < N) {
-    return scanError(file.name, `This is a ${got.questions}-question ${got.choiceSet} sheet; this quiz needs ${N} questions, ${layout.config.choiceSet}.`);
+    return `This is a ${got.questions}-question ${got.choiceSet} sheet; this quiz needs ${N} questions, ${layout.config.choiceSet}.`;
   }
+  return null;
+}
+
+async function buildPaper(px, res, source) {
+  const got = res.layout.config;
   const image = await toJpeg(rectify(px, res.H, res.layout, IMAGE_PX_PER_MM));
   return {
     id: newId(),
     quizId: quiz.id,
     createdAt: Date.now(),
-    source: file.name,
+    source,
     sheet: got,
     version: res.version?.marks.length === 1 ? res.version.marks[0] : null,
     versionStatus: res.version?.status ?? null,
@@ -564,6 +576,101 @@ const fileBase = () => `${slug(quiz.title)}-${today()}`;
 $('exp-scores').addEventListener('click', () => download(scoresCsv(quiz, list), `${fileBase()}-scores.csv`, 'text/csv'));
 $('exp-items').addEventListener('click', () => download(itemAnalysisCsv(quiz, list), `${fileBase()}-item-analysis.csv`, 'text/csv'));
 $('exp-backup').addEventListener('click', () => downloadBackup([quiz.id], `${fileBase()}-backup.json`));
+
+// ── Live camera ─────────────────────────────────────────────────────────
+
+const camDialog = $('camera');
+let scanner = null;
+let camSaved = 0;
+
+function camStatus(text, tone = '') {
+  $('cam-status').textContent = text;
+  $('cam-status').className = `cam-status${tone ? ` ${tone}` : ''}`;
+}
+
+$('cam-open').addEventListener('click', async () => {
+  camSaved = 0;
+  $('cam-last').replaceChildren();
+  camDialog.showModal();
+  scanner = new LiveScanner({
+    video: $('cam-video'),
+    overlay: $('cam-overlay'),
+    fallback: quiz.sheet,
+    auto: $('cam-auto').checked,
+    onStatus: camStatus,
+    onCapture: onCameraCapture,
+  });
+  try {
+    await startCamera(null);
+  } catch (err) {
+    camStatus(cameraError(err), 'warn');
+  }
+});
+
+// Starts the saved/preferred camera; labels only appear after permission,
+// so the list is filled after the first start.
+async function startCamera(deviceId) {
+  let id = deviceId;
+  if (!id) id = preferredCamera(await listCameras())?.deviceId || null;
+  let info;
+  try {
+    info = await scanner.start(id);
+  } catch (err) {
+    if (!id) throw err;
+    info = await scanner.start(null); // saved camera gone: use any
+  }
+  const cams = await listCameras();
+  const sel = $('cam-select');
+  sel.replaceChildren(...cams.map((c, i) => new Option(c.label || `Camera ${i + 1}`, c.deviceId)));
+  sel.value = scanner.deviceId ?? '';
+  camStatus(`Using ${info.label || 'camera'} (${info.width}×${info.height}). Looking for the four corner squares…`);
+}
+
+$('cam-select').addEventListener('change', async (e) => {
+  try {
+    await startCamera(e.target.value);
+  } catch (err) {
+    camStatus(cameraError(err), 'warn');
+  }
+});
+$('cam-auto').addEventListener('change', (e) => { if (scanner) scanner.auto = e.target.checked; });
+$('cam-capture').addEventListener('click', () => scanner?.captureNow());
+$('cam-close').addEventListener('click', () => camDialog.close());
+camDialog.addEventListener('close', () => {
+  scanner?.stop();
+  scanner = null;
+  renderPapers();
+});
+
+async function onCameraCapture(px, res) {
+  const problem = sheetProblem(res);
+  if (problem) {
+    camStatus(`Not saved: ${problem}`, 'warn');
+    return;
+  }
+  const paper = await buildPaper(px, res, `camera ${new Date().toLocaleTimeString()}`);
+  await papers.put(paper);
+  list.unshift(paper);
+  camSaved++;
+  const g = gradePaper(quiz, paper);
+  const check = needsReview(paper, quiz);
+  const card = document.createElement('div');
+  card.className = 'cam-card';
+  card.append(
+    nameCrop(paper),
+    Object.assign(document.createElement('strong'), { textContent: g.score == null ? 'version?' : `${g.score} / ${g.max}` }),
+    Object.assign(document.createElement('span'), { className: check ? 'warn-text' : 'hint', textContent: check ? `${check} to check` : 'clear' }),
+  );
+  $('cam-last').replaceChildren(card, Object.assign(document.createElement('span'), { className: 'hint', textContent: `${camSaved} saved this session` }));
+  const unclear = unclearCount(paper, quiz);
+  const noVersion = g.score == null;
+  camStatus(
+    unclear ? `Saved, with ${unclear} unclear mark${unclear === 1 ? '' : 's'} (glare?). Review later, or tilt the sheet and it can be rescanned.`
+      : noVersion ? 'Saved. No version bubbled: set it in review.'
+        : 'Saved. Show the next sheet.',
+    unclear || noVersion ? 'warn' : 'ok',
+  );
+}
 
 // ── Start ───────────────────────────────────────────────────────────────
 

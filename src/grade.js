@@ -11,9 +11,23 @@
 export const responseOf = (marks) => [...new Set(marks)].sort().join('');
 
 // Which version key to use for a paper, or null if it can't be decided.
+// A paper with no version bubbled uses the only key entered, if there is
+// just one (students often skip the version bubble).
 export function paperVersion(quiz, paper) {
   if (quiz.versions.length === 1) return quiz.versions[0];
-  return quiz.versions.includes(paper.version) ? paper.version : null;
+  if (quiz.versions.includes(paper.version)) return paper.version;
+  const keyed = quiz.versions.filter((v) => quiz.key[v].some((a) => a.length));
+  return keyed.length === 1 ? keyed[0] : null;
+}
+
+// Unclear question marks only (not counting a missing version).
+export function unclearCount(paper, quiz) {
+  let n = 0;
+  for (let q = 0; q < quiz.points.length; q++) {
+    const s = paper.statuses[q];
+    if (s === 'ambiguous' || (s === 'multiple' && !expectsCombo(quiz, q))) n++;
+  }
+  return n;
 }
 
 // { version, score, max, items: [{ answer, response, accepted, correct, points, possible }] }
@@ -47,14 +61,8 @@ export function expectsCombo(quiz, q) {
 }
 
 export function needsReview(paper, quiz) {
-  const n = quiz.points.length;
-  let flagged = 0;
-  for (let q = 0; q < n; q++) {
-    const s = paper.statuses[q];
-    if (s === 'ambiguous' || (s === 'multiple' && !expectsCombo(quiz, q))) flagged++;
-  }
   const version = quiz.versions.length > 1 && !paperVersion(quiz, paper) ? 1 : 0;
-  return flagged + version;
+  return unclearCount(paper, quiz) + version;
 }
 
 // One question's accepted responses from text: "A / C", "C+D" (or "CD"),

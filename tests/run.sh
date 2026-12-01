@@ -5,8 +5,8 @@
 cd "$(dirname "$0")/.."
 rm -f tests/out/results.txt
 PROFILE=$(mktemp -d)
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu \
-  --no-first-run --user-data-dir="$PROFILE" "http://127.0.0.1:8765/tests/${PAGE:-photos}.html?$1" >/dev/null 2>&1 &
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+  --no-first-run --user-data-dir="$PROFILE" ${=CHROME_FLAGS} "http://127.0.0.1:8765/tests/${PAGE:-photos}.html?$1" >/dev/null 2>&1 &
 PID=$!
 for i in {1..${WAIT:-600}}; do
   [[ -s tests/out/results.txt ]] && break

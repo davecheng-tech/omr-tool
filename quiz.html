@@ -29,7 +29,8 @@
   <main class="quiz-main">
     <section id="tab-papers" class="tab-panel">
       <div class="toolbar">
-        <label class="button primary file-button">Scan papers…<input id="scan-input" type="file" accept="image/*" multiple></label>
+        <button type="button" id="cam-open" class="primary">Scan with camera…</button>
+        <label class="button file-button">Add photos…<input id="scan-input" type="file" accept="image/*" multiple></label>
         <span class="hint" id="scan-status"></span>
       </div>
       <p class="hint warn-text" id="key-warning" hidden></p>
@@ -86,6 +87,22 @@
         <button type="button" id="rv-delete" class="danger">Delete this paper</button>
       </div>
     </div>
+  </dialog>
+
+  <dialog id="camera" class="camera-dialog">
+    <div class="camera-head">
+      <label class="field inline"><span>Camera</span><select id="cam-select"></select></label>
+      <label class="field check"><input type="checkbox" id="cam-auto" checked><span>Auto-capture</span></label>
+      <button type="button" id="cam-capture">Capture now</button>
+      <button type="button" id="cam-close" class="primary">Done</button>
+    </div>
+    <div class="camera-view">
+      <video id="cam-video" playsinline muted autoplay></video>
+      <canvas id="cam-overlay" aria-hidden="true"></canvas>
+    </div>
+    <p class="cam-status" id="cam-status" role="status" aria-live="polite"></p>
+    <div class="cam-last" id="cam-last"></div>
+    <p class="hint cam-tip">Tips: fill most of the frame with the card, keep all four corner squares in view, and avoid overhead light reflecting off the sheet (tilt it slightly). On a Mac, an iPhone can be the camera (Continuity Camera; “Desk View” looks straight down at the desk).</p>
   </dialog>
 
   <script type="module" src="src/quiz-page.js"></script>
