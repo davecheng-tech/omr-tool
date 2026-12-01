@@ -106,6 +106,13 @@ answers, find what to re-teach).
   dialog (tap bubble = set/clear answer, tap version bubble), key editor
   (tap, paste, or scan a key sheet; its version bubble picks the key).
   Paper stores the straightened card JPEG (6 px/mm) + measured bubble mm.
+- **Results (step 4)**: `src/analysis.js` (pure): `summarize` (n, min, max,
+  mean, median, sample SD), `analyze(quiz, papers, version|null)` (per item
+  % correct among keyed papers, discrimination = share correct in top 27%
+  minus bottom 27% by percent, needs ≥5 papers; response counts incl.
+  combos and blank). Quiz page Results tab: version filter, stat cards,
+  item table (weak rows highlighted), tap a response chip to accept it
+  (needs a specific version when there are several).
 - `scan.html` + `src/scan-page.js`: "Test scan" page (pick photos, see answers,
   name crop, straightened sheet with rings). Takes the builder's URL params.
 - `samples/`: a downloaded sheet SVG (16Q TEJ1O) used for the Typst test page.
@@ -178,20 +185,21 @@ blank is flagged. Tried and rejected: "letter hidden" speckle test (flagged
 many true blanks). Ideas: live-camera glare detection/warning, combining two
 frames, photo guidance (avoid overhead light reflecting off the sheet).
 
-## Next step: step 4
+## Next step: step 5
 
-Item analysis (% correct, choice frequencies, discrimination upper/lower 27%,
-points) and stats (min/max/mean/median/SD) on the quiz page. Step 3 is
-verified end to end by `PAGE=quiz-e2e tests/run.sh` (creates a t1 quiz,
-scans t1 photos + a wrong sheet, overrides an answer). Not yet done: CSV
-export/backup (step 5), duplicate-scan detection, typed student names.
+Live camera capture (auto-capture when the 4 fiducials are steady; glare
+warning would help, see real-world results), PWA/offline install, and
+backup/export (CSV of scores + item analysis; full backup file incl.
+images, and restore). Also open: duplicate-scan detection, typed names.
+Tests: `PAGE=unit tests/run.sh` (grading, parsing, stats) and
+`PAGE=quiz-e2e tests/run.sh` (quiz flow incl. Results tab).
 
 ## Roadmap
 
 1. ~~Sheet builder~~
 2. ~~Read still photos~~ (s6 embedded-card photo still to test)
 3. ~~Quizzes + keys + grading + review/override, IndexedDB storage~~
-4. Item analysis + stats
+4. ~~Item analysis + stats~~
 5. Live camera capture, PWA/offline install, backup/export. Measure
    per-frame speed; good point to benchmark the plain-JS reader against
    OpenCV.js using the test harness

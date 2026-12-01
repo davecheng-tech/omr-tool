@@ -5,6 +5,7 @@ import { rectify } from './scan/rectify.js';
 import { quizzes, papers, newId, persist, IMAGE_PX_PER_MM } from './store.js';
 import { gradePaper, needsReview, paperVersion, expectsCombo, responseOf, parseResponses, formatResponse, formatResponses, parseKeyText } from './grade.js';
 import { loadPhoto, toJpeg, nextFrame } from './photo.js';
+import { analyze, responseList } from './analysis.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -49,8 +50,10 @@ for (const tab of document.querySelectorAll('[role="tab"]')) {
 function showTab(name) {
   for (const t of document.querySelectorAll('[role="tab"]')) t.setAttribute('aria-selected', String(t.dataset.tab === name));
   $('tab-papers').hidden = name !== 'papers';
+  $('tab-results').hidden = name !== 'results';
   $('tab-key').hidden = name !== 'key';
   if (name === 'key') renderKey();
+  else if (name === 'results') renderResults();
   else renderPapers();
 }
 
@@ -462,11 +465,103 @@ $('key-scan').addEventListener('change', async (e) => {
     (nUnclear ? `; ${nUnclear} unclear, left blank and highlighted below: tap the right answer.` : '.'));
 });
 
+// ── Results: stats and item analysis ────────────────────────────────────
+
+let resVersion = null; // null = all papers
+
+function renderResults() {
+  renderMeta();
+  const multi = quiz.versions.length > 1;
+  const seg = $('res-versions');
+  seg.hidden = !multi;
+  seg.replaceChildren(...[null, ...quiz.versions].map((v) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: v ? `Version ${v}` : 'All versions' });
+    b.setAttribute('aria-pressed', String(v === resVersion));
+    b.addEventListener('click', () => { resVersion = v; renderResults(); });
+    return b;
+  }));
+
+  const a = analyze(quiz, list, resVersion);
+  const fmt = (x, d = 1) => (x == null ? '–' : Number.isInteger(x) ? String(x) : x.toFixed(d));
+  const pts = (k) => fmt(a.score[k]);
+  const pc = (k) => (a.percent[k] == null ? '–' : `${a.percent[k].toFixed(1)}%`);
+  const stats = [
+    ['Papers', String(a.n), ''],
+    ['Mean', pts('mean'), pc('mean')],
+    ['Median', pts('median'), pc('median')],
+    ['Min', pts('min'), pc('min')],
+    ['Max', pts('max'), pc('max')],
+    ['SD', pts('sd'), pc('sd')],
+  ];
+  $('res-stats').replaceChildren(...stats.map(([label, big, small]) => {
+    const d = document.createElement('div');
+    d.className = 'stat';
+    d.append(
+      Object.assign(document.createElement('span'), { className: 'stat-label', textContent: label }),
+      Object.assign(document.createElement('strong'), { textContent: big }),
+      Object.assign(document.createElement('span'), { className: 'stat-sub', textContent: small }),
+    );
+    return d;
+  }));
+
+  const canAccept = !multi || resVersion;
+  const ungraded = list.length - analyze(quiz, list, null).n;
+  $('res-hint').textContent = [
+    a.n ? (canAccept ? 'Tap a response to accept it as correct too (re-grades every paper).' : 'Pick a version to accept extra answers.') : 'No graded papers yet.',
+    ungraded ? `${ungraded} paper${ungraded === 1 ? ' isn’t' : 's aren’t'} included (no version or no key): see Papers.` : '',
+  ].filter(Boolean).join(' ');
+
+  const body = $('res-items').tBodies[0];
+  body.replaceChildren();
+  for (const item of a.items) {
+    const tr = document.createElement('tr');
+    const weak = item.pCorrect != null && (item.pCorrect < 0.3 || (item.disc != null && item.disc < 0.1));
+    if (weak) tr.className = 'weak';
+    // All versions: one key if they agree, else each labelled ("A: C · B: D").
+    const perVersion = quiz.versions.map((v) => formatResponses(quiz.key[v][item.q]) || '–');
+    const keyText = item.accepted ? formatResponses(item.accepted)
+      : new Set(perVersion).size === 1 ? perVersion[0]
+        : quiz.versions.map((v, i) => `${v}: ${perVersion[i]}`).join(' · ');
+    const pcTd = document.createElement('td');
+    if (item.pCorrect != null) {
+      const bar = Object.assign(document.createElement('span'), { className: 'bar' });
+      const fill = Object.assign(document.createElement('span'), { className: 'bar-fill' });
+      fill.style.width = `${Math.round(item.pCorrect * 100)}%`;
+      bar.append(fill);
+      pcTd.append(`${Math.round(item.pCorrect * 100)}% `, bar);
+    } else pcTd.textContent = '–';
+    const discTd = cell(item.disc == null ? '–' : item.disc.toFixed(2), item.disc != null && item.disc < 0 ? 'bad-text' : item.disc != null && item.disc < 0.1 ? 'warn-text' : '');
+    const respTd = document.createElement('td');
+    respTd.className = 'resp-cell';
+    for (const r of responseList(item, layout.choices)) {
+      const chip = Object.assign(document.createElement('button'), { type: 'button', className: `resp${r.accepted ? ' ok' : ''}${r.count ? '' : ' zero'}` });
+      chip.append(Object.assign(document.createElement('span'), { className: 'resp-r', textContent: r.response ? formatResponse(r.response) : 'blank' }), ` ${r.count}`);
+      if (r.accepted) chip.title = 'Accepted as correct';
+      if (canAccept && !r.accepted && r.response && r.count) {
+        chip.title = 'Accept this answer as correct too';
+        chip.addEventListener('click', () => acceptResponse(item.q, r.response));
+      } else chip.disabled = true;
+      respTd.append(chip);
+    }
+    tr.append(cell(String(item.q + 1)), cell(keyText || '–'), pcTd, discTd, cell(String(item.points)), respTd);
+    body.append(tr);
+  }
+}
+
+async function acceptResponse(q, response) {
+  const v = resVersion ?? quiz.versions[0];
+  const label = `${quiz.versions.length > 1 ? `version ${v}, ` : ''}Q${q + 1}`;
+  if (!confirm(`Also accept ${formatResponse(response)} as correct for ${label}? Every paper is re-graded.`)) return;
+  quiz.key[v][q] = [...quiz.key[v][q], response];
+  await saveQuiz();
+  renderResults();
+}
+
 // ── Start ───────────────────────────────────────────────────────────────
 
 list = (await papers.byQuiz(quiz.id)).sort((a, b) => b.createdAt - a.createdAt);
 renderPapers();
 // quiz.html?id=…&paper=… opens that paper's review (also: &tab=key).
 const params = new URLSearchParams(location.search);
-if (params.get('tab') === 'key') showTab('key');
+if (['key', 'results'].includes(params.get('tab'))) showTab(params.get('tab'));
 if (params.has('paper') && list.some((p) => p.id === params.get('paper'))) openReview(params.get('paper'));

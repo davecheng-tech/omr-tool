@@ -37,6 +37,30 @@
     eq('review: double mark not flagged where combo expected',
       needsReview(paper([['A'], ['A', 'D'], ['A', 'E'], [], ['B', 'C']], ['ok', 'multiple', 'multiple', 'ok', 'multiple']), quiz), 1);
 
+    // Statistics and item analysis.
+    const { summarize, analyze, responseList } = await import('../src/analysis.js');
+    const st = summarize([2, 4, 4, 4, 5, 5, 7, 9]);
+    eq('summarize', [st.n, st.min, st.max, st.mean, st.median, +st.sd.toFixed(4)], [8, 2, 9, 5, 4.5, 2.1381]);
+    eq('summarize empty', summarize([]).n, 0);
+    // 10 papers, 3 questions. Q1: strong students right, weak wrong (good
+    // item). Q2: everyone right. Q3: weak students right, strong wrong
+    // (negative discrimination, e.g. a wrong key).
+    const q3 = { versions: ['A'], key: { A: [['A'], ['B'], ['C']] }, points: [1, 1, 1] };
+    const mk = (a1, a3, extra) => ({ answers: [[a1], ['B'], [a3]], statuses: ['ok', 'ok', 'ok'], version: null, extra });
+    const ps = [
+      mk('A', 'D'), mk('A', 'D'), mk('A', 'D'), mk('A', 'D'), mk('A', 'C'),
+      mk('E', 'C'), mk('E', 'C'), mk('E', 'C'), mk('E', 'C'), { answers: [['E'], ['B'], []], statuses: ['ok', 'ok', 'blank'], version: null },
+    ];
+    const an = analyze(q3, ps);
+    eq('analyze n', an.n, 10);
+    eq('analyze pCorrect', an.items.map((i) => i.pCorrect), [0.5, 1, 0.5]);
+    eq('analyze discrimination (top 3 vs bottom 3)', an.items.map((i) => +i.disc.toFixed(2)), [1, 0, -0.33]);
+    eq('responseList counts + blank', responseList(an.items[2], C).map((r) => `${r.response || 'blank'}${r.count}${r.accepted ? '*' : ''}`).join(' '), 'A0 B0 C5* D4 E0 blank1');
+    const combo = { versions: ['A'], key: { A: [['AD']] }, points: [1] };
+    const cps = [['A', 'D'], ['A', 'D'], ['A'], ['A', 'E']].map((a) => ({ answers: [a], statuses: ['ok'], version: null }));
+    eq('responseList combos', responseList(analyze(combo, cps).items[0], C).map((r) => `${r.response}${r.count}${r.accepted ? '*' : ''}`).join(' '), 'A1 B0 C0 D0 E0 AD2* AE1');
+    eq('discrimination needs 5 papers', analyze(combo, cps).items[0].disc, null);
+
     lines.push(`\n${fails ? `${fails} FAILED` : 'all passed'}`);
     document.getElementById('out').textContent = lines.join('\n');
     await fetch('/results', { method: 'POST', body: lines.join('\n') });

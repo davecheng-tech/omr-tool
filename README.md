@@ -57,5 +57,5 @@ Scaling it down works for scanning, but smaller bubbles are harder for students 
 1. ~~Sheet builder (printable, SVG/PNG, answer-key cards)~~
 2. ~~Read still photos: fiducials → perspective correction → bubble darkness~~
 3. ~~Quizzes, keys (versions, points, multiple accepted answers), grading, review/override~~
-4. Item analysis and stats
+4. ~~Item analysis and stats~~
 5. Live camera capture (works with Continuity Camera on a Mac), offline install, backup/export

@@ -280,3 +280,27 @@ input.key-text { width: 110px; padding: 4px 6px; font-family: ui-monospace, Menl
   .review-body { grid-template-columns: 1fr; }
   .papers th:nth-child(4), .papers td:nth-child(4) { display: none; }
 }
+
+/* Results */
+.stat-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.stat { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.stat-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.stat strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.stat-sub { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; min-height: 1em; }
+.table-scroll { overflow-x: auto; }
+.items { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.items th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.items td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; white-space: nowrap; }
+.items tr.weak td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+.items tr.weak { background: var(--warn-bg); }
+.bar { display: inline-block; width: 60px; height: 6px; border-radius: 3px; background: var(--border); vertical-align: middle; overflow: hidden; }
+.bar-fill { display: block; height: 100%; background: var(--accent); }
+.resp-cell { display: flex; flex-wrap: wrap; gap: 4px; white-space: normal; }
+button.resp { padding: 2px 8px; border-radius: 12px; font-size: 13px; background: var(--input-bg); }
+button.resp:disabled { cursor: default; opacity: 1; color: var(--text); }
+button.resp .resp-r { font-weight: 600; }
+button.resp.ok { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button.resp.zero:not(.ok) { color: var(--muted); }
+button.resp:not(:disabled):hover { border-color: var(--accent); }
+#res-versions button { border: 0; border-radius: 0; }
+#res-versions button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }

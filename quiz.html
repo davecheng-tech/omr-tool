@@ -16,6 +16,7 @@
     <p class="sub" id="quiz-meta"></p>
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="papers" aria-selected="true">Papers</button>
+      <button type="button" role="tab" data-tab="results" aria-selected="false">Results</button>
       <button type="button" role="tab" data-tab="key" aria-selected="false">Answer key</button>
     </div>
   </header>
@@ -33,6 +34,22 @@
         <tbody></tbody>
       </table>
       <p class="hint" id="papers-empty">No papers yet. Photograph filled sheets (any angle; all four corner squares in view) and add them here.</p>
+    </section>
+
+    <section id="tab-results" class="tab-panel" hidden>
+      <div class="toolbar"><div class="segmented" id="res-versions"></div></div>
+      <div class="stat-cards" id="res-stats"></div>
+      <p class="hint" id="res-hint"></p>
+      <div class="table-scroll">
+        <table class="items" id="res-items">
+          <thead><tr><th>Q</th><th>Key</th><th>% correct</th><th title="Share correct in the top 27% of papers minus the bottom 27%">Discrim.</th><th>Pts</th><th>Responses</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="hint">
+        <strong>Discrimination</strong>: share correct among the top 27% of papers minus the bottom 27% (like Zipgrade’s DF; needs at least 5 papers).
+        Near 0 or negative suggests a confusing question or a wrong key. Highlighted: under 30% correct, or discrimination under 0.1.
+      </p>
     </section>
 
     <section id="tab-key" class="tab-panel" hidden>

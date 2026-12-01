@@ -17,6 +17,9 @@
     const p = new URLSearchParams(location.search);
     const out = [];
     const report = () => fetch('/results', { method: 'POST', body: out.join('\n') });
+    // Progress breadcrumbs (tests/out/e2e-progress.txt) to locate a hang.
+    const trail = [];
+    const step = (s) => { trail.push(s); return fetch('/results/e2e-progress.txt', { method: 'POST', body: trail.join('\n') }); };
     const wait = async (fn, ms = 60000) => {
       const t = Date.now();
       for (;;) { const v = fn(); if (v) return v; if (Date.now() - t > ms) throw new Error('timeout'); await new Promise((r) => setTimeout(r, 100)); }
@@ -29,6 +32,7 @@
       quiz.points[24] = 2;        // Q25 worth 2
       await quizzes.put(quiz);
 
+      await step('created quiz');
       const frame = document.getElementById('f');
       frame.src = `../quiz.html?id=${quiz.id}`;
       await new Promise((r) => frame.addEventListener('load', r, { once: true }));
@@ -39,10 +43,12 @@
         const blob = await (await fetch(`../test-photos/${n}.jpg`)).blob();
         dt.items.add(new File([blob], `${n}.jpg`, { type: 'image/jpeg' }));
       }
+      await step('loaded quiz page');
       const input = doc.getElementById('scan-input');
       input.files = dt.files;
       input.dispatchEvent(new Event('change'));
       await wait(() => /Added 4/.test(doc.getElementById('scan-status').textContent), 120000);
+      await step('scanned');
       const rows = [...doc.querySelectorAll('#papers tbody tr')];
       out.push(`quiz: ${quiz.id}`);
       out.push(`papers: ${rows.length}`);
@@ -60,6 +66,7 @@
         if (!p.has('review')) doc.getElementById('rv-close').click();
         // Key editor: empty Apply must not erase; paste replaces (after
         // confirm); Undo restores.
+      await step('overrode');
         const keyStr = async () => (await quizzes.get(quiz.id)).key.A.map((a) => a.join('') || '-').join('');
         const original = await keyStr();
         frame.contentWindow.confirm = () => true;
@@ -75,6 +82,7 @@
         doc.querySelector('#key-status button').click();
         await new Promise((r) => setTimeout(r, 300));
         out.push(`undo restores key: ${(await keyStr()) === original}`);
+      await step('key tests done');
         // Key row display: version B Q1 accepts A or B -> "A / B", only A lit.
         [...doc.querySelectorAll('#key-versions button')].find((b) => b.textContent.endsWith('B')).click();
         const row1 = doc.querySelector('.key-row');
@@ -83,6 +91,20 @@
         [...row1.querySelectorAll('.key-bubble')].find((b) => b.textContent === 'D').click();
         await new Promise((r) => setTimeout(r, 300));
         out.push(`after tapping D: "${row1.querySelector('.key-text').value}", stored ${JSON.stringify((await quizzes.get(quiz.id)).key.B[0])}`);
+      await step('key row done');
+        // Results tab: stats and item analysis; accept an extra answer.
+        doc.querySelector('[data-tab="results"]').click();
+        [...doc.querySelectorAll('#res-versions button')].find((b) => b.textContent === 'Version B').click();
+        const stats = [...doc.querySelectorAll('#res-stats .stat')].map((d) => d.textContent.replace(/\s+/g, ' ').trim());
+        out.push(`results stats: ${stats.join(' | ')}`);
+        const resRow1 = () => [...doc.querySelectorAll("#res-items tbody tr")][0];
+        out.push(`results Q1: ${[...resRow1().cells].map((c) => c.textContent.replace(/\s+/g, ' ').trim()).join(' | ')}`);
+        const eChip = [...resRow1().querySelectorAll("button.resp")].find((b) => b.textContent.startsWith('E ') && !b.disabled);
+        if (eChip) {
+          eChip.click();
+          await new Promise((r) => setTimeout(r, 300));
+          out.push(`after accepting E for Q1: ${[...resRow1().cells].map((c) => c.textContent.replace(/\s+/g, ' ').trim()).join(' | ')}; stats ${[...doc.querySelectorAll('#res-stats .stat')][1].textContent.replace(/\s+/g, ' ').trim()}`);
+        } else out.push('no acceptable E chip on Q1');
         const { papers } = await import('../src/store.js');
         const stored = await papers.byQuiz(quiz.id);
         out.push(`stored papers: ${stored.length}; overridden answer saved: ${stored.some((x) => x.statuses[0] === 'override' && x.answers[0][0] === 'E')}`);
