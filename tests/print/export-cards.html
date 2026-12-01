@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Export Test Cards</title></head>
+<body>
+  <!-- Renders the L2 real-world test cards (t1-t5) to SVG and posts them to
+       tests/out/ via tests/serve.py, for tests/print/l2-test-sheets.typ. -->
+  <pre id="out"></pre>
+  <script type="module">
+    import { computeLayout } from '../../src/layout.js';
+    import { renderSVG } from '../../src/render-svg.js';
+    import { CARDS } from './cards.js';
+    const done = [];
+    for (const [name, card] of Object.entries(CARDS)) {
+      const layout = computeLayout(card.config);
+      await fetch(`/results/${name}.svg`, { method: 'POST', body: renderSVG(layout) });
+      done.push(`${name}: ${layout.width} x ${layout.height} mm`);
+    }
+    document.getElementById('out').textContent = done.join('\n');
+    await fetch('/results', { method: 'POST', body: done.join('\n') });
+  </script>
+</body>
+</html>

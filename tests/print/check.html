@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Check Test Sheets</title></head>
+<body>
+  <!-- Scans the rendered PDF pages (tests/out/l2-page-N.png) with no settings. -->
+  <pre id="out"></pre>
+  <script type="module">
+    import { scanImage } from '../../src/scan/index.js';
+    const lines = [];
+    for (let p = 1; p <= 5; p++) {
+      const img = new Image();
+      img.src = `../out/l2-page-${p}.png`;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0);
+      const r = scanImage(ctx.getImageData(0, 0, c.width, c.height));
+      const cfg = r.ok ? r.layout.config : null;
+      lines.push(`page ${p}: ${r.ok ? `identified=${r.identified} ${cfg.questions}Q ${cfg.choiceSet} v=${cfg.versions} name=${cfg.nameField}` : r.reason}`);
+    }
+    await fetch('/results', { method: 'POST', body: lines.join('\n') });
+  </script>
+</body>
+</html>
