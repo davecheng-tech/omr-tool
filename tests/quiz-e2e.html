@@ -105,6 +105,23 @@
           await new Promise((r) => setTimeout(r, 300));
           out.push(`after accepting E for Q1: ${[...resRow1().cells].map((c) => c.textContent.replace(/\s+/g, ' ').trim()).join(' | ')}; stats ${[...doc.querySelectorAll('#res-stats .stat')][1].textContent.replace(/\s+/g, ' ').trim()}`);
         } else out.push('no acceptable E chip on Q1');
+        // Export buttons run without errors (downloads go nowhere headless).
+        for (const id of ['exp-scores', 'exp-items', 'exp-backup']) doc.getElementById(id).click();
+        await new Promise((r) => setTimeout(r, 500));
+        // Backup round trip: back up everything, wipe, restore, compare.
+        const { makeBackup, restoreBackup, scoresCsv } = await import('../src/export.js');
+        const { papers: P, deleteAllData } = await import('../src/store.js');
+        const csvBefore = scoresCsv(await quizzes.get(quiz.id), await P.byQuiz(quiz.id));
+        const backup = JSON.parse(JSON.stringify(await makeBackup(null)));
+        frame.src = 'about:blank';
+        await new Promise((r) => setTimeout(r, 300));
+        await deleteAllData();
+        const wiped = (await quizzes.all()).length;
+        const r1 = await restoreBackup(backup);
+        const r2 = await restoreBackup(backup); // twice: no duplicates
+        const restoredPapers = await P.byQuiz(quiz.id);
+        const csvAfter = scoresCsv(await quizzes.get(quiz.id), restoredPapers);
+        out.push(`backup: ${backup.quizzes.length} quiz, ${backup.papers.length} papers, ${Math.round(JSON.stringify(backup).length / 1024)} KB; wiped to ${wiped}; restored ${r1.papers}, again ${r2.papers}; now ${restoredPapers.length} papers; images ${restoredPapers.every((p) => p.image instanceof Blob && p.image.size > 10000)}; scores identical ${csvBefore === csvAfter}`);
         const { papers } = await import('../src/store.js');
         const stored = await papers.byQuiz(quiz.id);
         out.push(`stored papers: ${stored.length}; overridden answer saved: ${stored.some((x) => x.statuses[0] === 'override' && x.answers[0][0] === 'E')}`);

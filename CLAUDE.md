@@ -113,6 +113,14 @@ answers, find what to re-teach).
   combos and blank). Quiz page Results tab: version filter, stat cards,
   item table (weak rows highlighted), tap a response chip to accept it
   (needs a specific version when there are several).
+- **Export/backup (step 5a)**: `src/export.js`: `scoresCsv` (one row per
+  paper: label, photo, version, score, %, to-check, responses with C+D),
+  `itemAnalysisCsv` (All + per version), CSV cells formula-guarded;
+  `makeBackup(quizIds|null)` → JSON `{app:'omr-tool', format:1, quizzes,
+  papers (image as data URL)}`, `restoreBackup` puts by id (idempotent).
+  Data URLs are decoded by hand (CSP blocks fetch). Quiz page header has
+  export links; Quizzes page has Back up everything / Restore / last
+  backup time (localStorage) / delete all.
 - `scan.html` + `src/scan-page.js`: "Test scan" page (pick photos, see answers,
   name crop, straightened sheet with rings). Takes the builder's URL params.
 - `samples/`: a downloaded sheet SVG (16Q TEJ1O) used for the Typst test page.
@@ -187,10 +195,10 @@ frames, photo guidance (avoid overhead light reflecting off the sheet).
 
 ## Next step: step 5
 
-Live camera capture (auto-capture when the 4 fiducials are steady; glare
-warning would help, see real-world results), PWA/offline install, and
-backup/export (CSV of scores + item analysis; full backup file incl.
-images, and restore). Also open: duplicate-scan detection, typed names.
+Backup/export is done. Remaining: live camera capture (auto-capture when
+the 4 fiducials are steady; glare warning would help, see real-world
+results) and PWA/offline install. Also open: duplicate-scan detection,
+typed names.
 Tests: `PAGE=unit tests/run.sh` (grading, parsing, stats) and
 `PAGE=quiz-e2e tests/run.sh` (quiz flow incl. Results tab).
 

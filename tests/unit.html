@@ -61,6 +61,21 @@
     eq('responseList combos', responseList(analyze(combo, cps).items[0], C).map((r) => `${r.response}${r.count}${r.accepted ? '*' : ''}`).join(' '), 'A1 B0 C0 D0 E0 AD2* AE1');
     eq('discrimination needs 5 papers', analyze(combo, cps).items[0].disc, null);
 
+    // CSV exports.
+    const { scoresCsv, itemAnalysisCsv } = await import('../src/export.js');
+    const cq = { title: 'T', versions: ['A'], key: { A: [['A'], ['CD']] }, points: [1, 2], sheet: { questions: 2, choiceSet: 'ABCDE', versions: 0, nameField: true } };
+    const cp = [
+      { createdAt: 1, label: '=HYPERLINK("x")', source: 'a,b.jpg', answers: [['A'], ['D', 'C']], statuses: ['ok', 'multiple'], version: null },
+      { createdAt: 2, label: 'Sam "S"', source: 'b.jpg', answers: [['B'], []], statuses: ['ok', 'blank'], version: null },
+    ];
+    const noDate = (row) => row.replace(/,\d{4}-\d\d-\d\d \d\d:\d\d,/, ',DATE,');
+    const csv = scoresCsv(cq, cp).trim().split('\r\n');
+    eq('scores CSV header', csv[0], '#,Label,Photo,Scanned,Version,Score,Max,Percent,To check,Q1,Q2');
+    eq('scores CSV row: formula guarded, commas quoted, combo shown', noDate(csv[1]), `1,"'=HYPERLINK(""x"")","a,b.jpg",DATE,A,3,3,100.0,,A,C+D`);
+    eq('scores CSV row: quotes doubled, blank answer', noDate(csv[2]), '2,"Sam ""S""",b.jpg,DATE,A,0,3,0.0,,B,');
+    const ia = itemAnalysisCsv(cq, cp).trim().split('\r\n');
+    eq('item analysis CSV', ia.slice(1), ['All,2,1,A,50.0,,1,A=1* B=1 C=0 D=0 E=0', 'All,2,2,C+D,50.0,,2,A=0 B=0 C=0 D=0 E=0 C+D=1* blank=1']);
+
     lines.push(`\n${fails ? `${fails} FAILED` : 'all passed'}`);
     document.getElementById('out').textContent = lines.join('\n');
     await fetch('/results', { method: 'POST', body: lines.join('\n') });

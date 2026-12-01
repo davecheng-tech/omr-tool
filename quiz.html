@@ -14,6 +14,11 @@
     <nav class="app-nav"><a href="index.html">Sheets</a><a href="quizzes.html" aria-current="page">Quizzes</a></nav>
     <input id="quiz-title" class="title-input" type="text" maxlength="80" aria-label="Quiz title">
     <p class="sub" id="quiz-meta"></p>
+    <p class="sub export-links">Export:
+      <button type="button" class="link" id="exp-scores">Scores (CSV)</button> ·
+      <button type="button" class="link" id="exp-items">Item analysis (CSV)</button> ·
+      <button type="button" class="link" id="exp-backup">Backup of this quiz</button>
+    </p>
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="papers" aria-selected="true">Papers</button>
       <button type="button" role="tab" data-tab="results" aria-selected="false">Results</button>

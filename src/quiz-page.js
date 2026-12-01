@@ -6,6 +6,7 @@ import { quizzes, papers, newId, persist, IMAGE_PX_PER_MM } from './store.js';
 import { gradePaper, needsReview, paperVersion, expectsCombo, responseOf, parseResponses, formatResponse, formatResponses, parseKeyText } from './grade.js';
 import { loadPhoto, toJpeg, nextFrame } from './photo.js';
 import { analyze, responseList } from './analysis.js';
+import { scoresCsv, itemAnalysisCsv, downloadBackup, download, slug, today } from './export.js';
 
 const $ = (id) => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -556,6 +557,13 @@ async function acceptResponse(q, response) {
   await saveQuiz();
   renderResults();
 }
+
+// ── Export ──────────────────────────────────────────────────────────────
+
+const fileBase = () => `${slug(quiz.title)}-${today()}`;
+$('exp-scores').addEventListener('click', () => download(scoresCsv(quiz, list), `${fileBase()}-scores.csv`, 'text/csv'));
+$('exp-items').addEventListener('click', () => download(itemAnalysisCsv(quiz, list), `${fileBase()}-item-analysis.csv`, 'text/csv'));
+$('exp-backup').addEventListener('click', () => downloadBackup([quiz.id], `${fileBase()}-backup.json`));
 
 // ── Start ───────────────────────────────────────────────────────────────
 

@@ -19,8 +19,18 @@
     <p><a class="button primary" href="index.html">New quiz…</a> <span class="hint">Design the sheet, then choose “Create quiz”.</span></p>
     <ul class="quiz-list" id="quiz-list"></ul>
     <p class="hint" id="quiz-empty" hidden>No quizzes yet.</p>
-    <p class="hint" id="storage-note"></p>
-    <p><button type="button" id="delete-all" class="danger small">Delete all data on this device…</button></p>
+    <section class="backup-box">
+      <h2>Backup</h2>
+      <p class="hint">This browser holds the only copy of your quizzes and scans. Back up after each scanning session. The file contains students’ answer sheets and name images: keep it with your other student records (your board’s approved storage), not on a USB key or a personal account.</p>
+      <p class="hint" id="last-backup"></p>
+      <div class="toolbar">
+        <button type="button" id="backup-all" class="primary">Back up everything</button>
+        <label class="button file-button">Restore from backup…<input id="restore" type="file" accept=".json,application/json"></label>
+      </div>
+      <p class="hint" id="backup-status"></p>
+      <p class="hint" id="storage-note"></p>
+      <p><button type="button" id="delete-all" class="danger small">Delete all data on this device…</button></p>
+    </section>
   </main>
   <script type="module" src="src/quizzes-page.js"></script>
 </body>

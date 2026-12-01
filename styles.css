@@ -304,3 +304,9 @@ button.resp.zero:not(.ok) { color: var(--muted); }
 button.resp:not(:disabled):hover { border-color: var(--accent); }
 #res-versions button { border: 0; border-radius: 0; }
 #res-versions button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+
+/* Export and backup */
+.export-links { margin-top: 2px; }
+button.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; font: inherit; cursor: pointer; }
+.backup-box { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--border); max-width: 720px; }
+.backup-box h2 { font-size: 17px; margin: 0 0 6px; }
