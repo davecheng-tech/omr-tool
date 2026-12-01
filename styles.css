@@ -247,7 +247,10 @@ button.small { padding: 4px 10px; font-size: 13px; }
 .quiz-list li { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; }
 .quiz-list li a { font-weight: 600; text-decoration: none; }
 .quiz-list li .danger { margin-left: auto; }
-.key-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px 24px; }
+.key-grid { display: flex; flex-direction: column; gap: 6px; }
+.key-row.group-start { margin-top: 10px; }
+.key-row.key-empty .ans-n { color: var(--warn); font-weight: 700; }
+.key-note { font-size: 13px; color: var(--warn); }
 .key-row { display: flex; align-items: center; gap: 6px; }
 .key-row .ans-n { width: 2.5ch; }
 .key-bubble { width: 34px; height: 34px; border-radius: 50%; padding: 0; font-size: 13px; }

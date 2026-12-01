@@ -134,8 +134,9 @@ function imageUrl(paper) {
 
 function renderPapers() {
   renderMeta();
-  const keyed = quiz.versions.some((v) => quiz.key[v].some((a) => a.length));
-  $('key-warning').hidden = keyed || !list.length;
+  const warning = keyWarning();
+  $('key-warning').textContent = warning;
+  $('key-warning').hidden = !warning;
   $('papers-empty').hidden = list.length > 0;
   $('papers').hidden = list.length === 0;
   const body = $('papers').tBodies[0];
@@ -160,6 +161,18 @@ function renderPapers() {
     );
     body.append(tr);
   }
+}
+
+// Missing key answers are easy to miss (e.g. an unclear mark on a scanned
+// key sheet is left blank), and those questions silently go unscored.
+function keyWarning() {
+  const parts = [];
+  for (const v of quiz.versions) {
+    const missing = quiz.key[v].map((a, i) => (a.length ? null : i + 1)).filter(Boolean);
+    if (missing.length === N) parts.push(quiz.versions.length > 1 ? `version ${v} has no key` : 'no answer key yet');
+    else if (missing.length) parts.push(`${quiz.versions.length > 1 ? `version ${v}: ` : ''}Q${missing.join(', Q')} ${missing.length === 1 ? 'has' : 'have'} no key answer`);
+  }
+  return parts.length ? `Answer key: ${parts.join('; ')}. Unkeyed questions aren’t scored (Answer key tab).` : '';
 }
 
 function cell(text, cls = '') {
@@ -242,7 +255,9 @@ function renderReview() {
       c.setAttribute('cx', x);
       c.setAttribute('cy', y);
       c.setAttribute('r', r);
-      c.setAttribute('class', `ring${marked ? (item ? (item.correct ? ' good' : ' bad') : ' marked') : ''}${!marked && isKey ? ' key' : ''}${flagged(paper.statuses[q]) ? ' flag' : ''}`);
+      // Unscored (no key answer) or ungraded (no version): neutral blue.
+      const scored = item && item.possible > 0;
+      c.setAttribute('class', `ring${marked ? (scored ? (item.correct ? ' good' : ' bad') : ' marked') : ''}${!marked && isKey ? ' key' : ''}${flagged(paper.statuses[q]) ? ' flag' : ''}`);
       c.addEventListener('click', () => setAnswer(q, b.choice));
       svg.append(c);
     });
@@ -269,6 +284,7 @@ function renderReview() {
     li.className = `ans ${flagged(st) ? 'ans-ambiguous' : ''}`;
     const v = Object.assign(document.createElement('span'), { className: 'ans-v', textContent: paper.answers[q].join('+') || '–' });
     if (item?.possible) v.classList.add(item.correct ? 'good-text' : 'bad-text');
+    else if (item) li.title = 'No key answer: not scored';
     li.append(Object.assign(document.createElement('span'), { className: 'ans-n', textContent: String(q + 1) }), v);
     if (flagged(st)) li.title = st === 'multiple' ? 'More than one mark' : 'Unclear mark';
     ol.append(li);
@@ -294,6 +310,8 @@ async function setVersion(choice) {
 
 // ── Answer key ──────────────────────────────────────────────────────────
 
+const unclear = new Set(); // "version:question" left blank by a key-sheet scan
+
 function renderKey() {
   const seg = $('key-versions');
   seg.hidden = quiz.versions.length < 2;
@@ -309,7 +327,8 @@ function renderKey() {
   grid.replaceChildren();
   for (let q = 0; q < N; q++) {
     const row = document.createElement('div');
-    row.className = 'key-row';
+    // One column in question order, grouped in fives like the printed sheet.
+    row.className = `key-row${q % 5 === 0 && q ? ' group-start' : ''}${key[q].length ? '' : ' key-empty'}`;
     row.append(Object.assign(document.createElement('span'), { className: 'ans-n', textContent: String(q + 1) }));
     for (const choice of layout.choices) {
       const b = Object.assign(document.createElement('button'), { type: 'button', className: 'key-bubble', textContent: choice });
@@ -318,6 +337,9 @@ function renderKey() {
       b.addEventListener('click', async () => {
         key[q] = key[q].includes(choice) ? key[q].filter((c) => c !== choice) : [...key[q], choice].sort();
         b.setAttribute('aria-pressed', String(key[q].includes(choice)));
+        row.classList.toggle('key-empty', !key[q].length);
+        unclear.delete(`${keyVersion}:${q}`);
+        row.querySelector('.key-note')?.remove();
         await saveQuiz();
       });
       row.append(b);
@@ -329,6 +351,7 @@ function renderKey() {
       await saveQuiz();
     });
     row.append(pts, Object.assign(document.createElement('span'), { className: 'hint', textContent: 'pt' }));
+    if (unclear.has(`${keyVersion}:${q}`)) row.append(Object.assign(document.createElement('span'), { className: 'key-note', textContent: 'unclear on key sheet: tap the answer' }));
     grid.append(row);
   }
 }
@@ -355,16 +378,17 @@ $('key-scan').addEventListener('change', async (e) => {
   // A bubbled version on the key sheet picks which key it fills.
   const v = res.version?.status === 'ok' && quiz.versions.includes(res.version.marks[0]) ? res.version.marks[0] : keyVersion;
   keyVersion = v;
-  let unclear = 0;
+  let nUnclear = 0;
+  for (const k of [...unclear]) if (k.startsWith(`${v}:`)) unclear.delete(k);
   quiz.key[v] = Array.from({ length: N }, (_, q) => {
     const r = res.questions[q];
     if (!r) return [];
-    if (r.status === 'ambiguous') unclear++;
+    if (r.status === 'ambiguous') { nUnclear++; unclear.add(`${v}:${q}`); }
     return r.status === 'ok' || r.status === 'multiple' ? [...r.marks] : [];
   });
   await saveQuiz();
   $('key-status').textContent = `Version ${v}: read ${quiz.key[v].filter((a) => a.length).length} of ${N} answers from the key sheet` +
-    (unclear ? `; ${unclear} unclear, left blank: please check them.` : '.');
+    (nUnclear ? `; ${nUnclear} unclear, left blank and highlighted below: tap the right answer.` : '.');
   renderKey();
 });
 
