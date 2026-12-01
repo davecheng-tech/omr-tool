@@ -74,6 +74,14 @@ export class LiveScanner {
     const track = this.stream.getVideoTracks()[0];
     this.deviceId = track.getSettings().deviceId ?? deviceId ?? null;
     try { if (this.deviceId) localStorage.setItem(DEVICE_KEY, this.deviceId); } catch { /* ignore */ }
+    // A fresh <video> per stream: iOS Safari keeps rendering a reused element
+    // at the previous camera's frame shape (squished or shrunken preview).
+    if (this.video.srcObject) {
+      const fresh = this.video.cloneNode(false);
+      this.video.replaceWith(fresh);
+      this.video = fresh;
+    }
+    this.video.addEventListener('resize', () => this.fit()); // frame size changed
     this.video.srcObject = this.stream;
     await this.video.play();
     this.fit();
@@ -107,6 +115,7 @@ export class LiveScanner {
     this.running = false;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
+    this.busy = false; // a result for the old stream may never arrive
     if (terminate) this.worker.terminate();
     this.clearOverlay();
   }

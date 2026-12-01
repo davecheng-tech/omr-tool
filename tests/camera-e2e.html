@@ -75,6 +75,16 @@
       doc.getElementById('cam-open').click();
       const trail = [];
       const t0 = Date.now();
+      if (new URLSearchParams(location.search).get('switch')) {
+        // Re-select the camera after the first save (iOS preview bug check).
+        await wait(() => /1 saved/.test(doc.getElementById('cam-last').textContent), 30000);
+        const sel = doc.getElementById('cam-select');
+        sel.dispatchEvent(new Event('change'));
+        await sleep(2500);
+        const v = doc.getElementById('cam-video');
+        const box = v.parentElement.getBoundingClientRect();
+        out.push(`after switch: video ${v.videoWidth}x${v.videoHeight}, box ${Math.round(box.width)}x${Math.round(box.height)} (aspect ${(v.videoWidth / v.videoHeight).toFixed(3)} vs ${(box.width / box.height).toFixed(3)})`);
+      }
       const done = await wait(() => {
         const s = doc.getElementById('cam-status').textContent;
         if (s && trail[trail.length - 1]?.s !== s) trail.push({ t: ((Date.now() - t0) / 1000).toFixed(1), s });
