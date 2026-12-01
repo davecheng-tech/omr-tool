@@ -4,7 +4,7 @@
 <body>
   <pre id="out"></pre>
   <script type="module">
-    import { gradePaper, parseKeyText, parseResponses, responseOf, needsReview } from '../src/grade.js';
+    import { gradePaper, parseKeyText, parseResponses, responseOf, needsReview, formatResponses } from '../src/grade.js';
     const lines = [];
     let fails = 0;
     const eq = (name, got, want) => {
@@ -22,6 +22,9 @@
     eq('parseKeyText numbered', parseKeyText('1C 2AD 3B/D 4-', C, 4), [['C'], ['AD'], ['B', 'D'], []]);
     eq('parseKeyText numbers glued', parseKeyText('1C2AD3B', C, 3), [['C'], ['AD'], ['B']]);
     eq('parseKeyText commas', parseKeyText('C, AD, B/D', C, 3), [['C'], ['AD'], ['B', 'D']]);
+    eq('parseResponses plus notation, order kept', parseResponses('C+D / c', C), ['CD', 'C']);
+    eq('formatResponses', formatResponses(['C', 'CD']), 'C / C+D');
+    eq('parseKeyText plus notation', parseKeyText('1C 2C+D 3B/D', C, 3), [['C'], ['CD'], ['B', 'D']]);
     eq('parseKeyText empty', parseKeyText('', C, 2), [[], []]);
 
     const quiz = { versions: ['A'], key: { A: [['A', 'C'], ['AD'], ['AD', 'AE'], [], ['B']] }, points: [1, 2, 1, 1, 1] };

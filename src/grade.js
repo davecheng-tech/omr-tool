@@ -3,9 +3,9 @@
 //
 // Key format: quiz.key[version][q] is a list of accepted responses. A
 // response is the set of bubbles a student must fill, as sorted letters:
-//   ['A', 'C']    A or C is correct
-//   ['AD']        exactly A and D (matching questions)
-//   ['AD', 'AE']  either combination
+//   ['A', 'C']    A or C is correct            (shown "A / C")
+//   ['AD']        exactly A and D (matching)   (shown "A+D")
+//   ['C', 'CD']   C, or C and D                (shown "C / C+D")
 
 // A student's marks as a response string: ['D', 'A'] -> 'AD'.
 export const responseOf = (marks) => [...new Set(marks)].sort().join('');
@@ -57,7 +57,9 @@ export function needsReview(paper, quiz) {
   return flagged + version;
 }
 
-// One question's accepted responses from text: "A / C", "AD", "AD/AE", "-".
+// One question's accepted responses from text: "A / C", "C+D" (or "CD"),
+// "C / C+D", "-". Order is kept: the first response is the one the key
+// editor's letter buttons show and edit.
 // Letters outside `choices` are dropped; each response is sorted, unique.
 export function parseResponses(text, choices) {
   const valid = new Set(choices);
@@ -69,11 +71,13 @@ export function parseResponses(text, choices) {
   return out;
 }
 
-export const formatResponses = (accepted) => accepted.join(' / ');
+// Display: 'CD' -> 'C+D'; ['C', 'CD'] -> 'C / C+D'.
+export const formatResponse = (r) => [...r].join('+');
+export const formatResponses = (accepted) => accepted.map(formatResponse).join(' / ');
 
 // A whole key from pasted text. Without spaces/commas/digits it's one
 // character per question ("CBDA-E", "-" = blank). Otherwise tokens, with
-// question numbers ignored: "1C 2AD 3B/D 4-" or "C, AD, B/D".
+// question numbers ignored: "1C 2C+D 3B/D 4-" or "C, C+D, B/D".
 export function parseKeyText(text, choices, n) {
   const s = String(text).toUpperCase().trim();
   let tokens;

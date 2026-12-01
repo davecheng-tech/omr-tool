@@ -3,7 +3,7 @@ import { configToParams } from './params.js';
 import { scanImage } from './scan/index.js';
 import { rectify } from './scan/rectify.js';
 import { quizzes, papers, newId, persist, IMAGE_PX_PER_MM } from './store.js';
-import { gradePaper, needsReview, paperVersion, expectsCombo, responseOf, parseResponses, formatResponses, parseKeyText } from './grade.js';
+import { gradePaper, needsReview, paperVersion, expectsCombo, responseOf, parseResponses, formatResponse, formatResponses, parseKeyText } from './grade.js';
 import { loadPhoto, toJpeg, nextFrame } from './photo.js';
 
 const $ = (id) => document.getElementById(id);
@@ -249,7 +249,8 @@ function renderReview() {
     pl.questions[q].bubbles.forEach((b, j) => {
       const [x, y] = paper.bubbleMm[q]?.[j] ?? [b.x, b.y];
       const marked = paper.answers[q].includes(b.choice);
-      const isKey = item?.accepted.some((r) => r.includes(b.choice));
+      // Dashed ring: the key's first accepted answer (C+D lights both).
+      const isKey = (item?.accepted[0] ?? '').includes(b.choice);
       const c = document.createElementNS(SVG, 'circle');
       c.setAttribute('cx', x);
       c.setAttribute('cy', y);
@@ -282,7 +283,7 @@ function renderReview() {
     const st = paper.statuses[q];
     const flag = st === 'ambiguous' || (st === 'multiple' && !expectsCombo(quiz, q));
     li.className = `ans ${flag ? 'ans-ambiguous' : ''}`;
-    const v = Object.assign(document.createElement('span'), { className: 'ans-v', textContent: responseOf(paper.answers[q]) || '–' });
+    const v = Object.assign(document.createElement('span'), { className: 'ans-v', textContent: formatResponse(responseOf(paper.answers[q])) || '–' });
     if (item?.possible) v.classList.add(item.correct ? 'good-text' : 'bad-text');
     else if (item) li.title = 'No key answer: not scored';
     li.append(Object.assign(document.createElement('span'), { className: 'ans-n', textContent: String(q + 1) }), v);
@@ -317,8 +318,6 @@ async function setVersion(choice) {
 // ── Answer key ──────────────────────────────────────────────────────────
 
 const unclear = new Set(); // "version:question" left blank by a key-sheet scan
-// Single letters first (A, C), then combinations (AD, AE).
-const sortResponses = (rs) => [...rs].sort((a, b) => a.length - b.length || a.localeCompare(b));
 
 function renderKey() {
   const seg = $('key-versions');
@@ -340,11 +339,13 @@ function renderKey() {
     row.append(Object.assign(document.createElement('span'), { className: 'ans-n', textContent: String(q + 1) }));
     for (const choice of layout.choices) {
       const b = Object.assign(document.createElement('button'), { type: 'button', className: 'key-bubble', textContent: choice });
-      b.setAttribute('aria-pressed', String(key[q].includes(choice)));
       b.setAttribute('aria-label', `Question ${q + 1} ${choice}`);
       b.addEventListener('click', async () => {
-        // Letter buttons toggle single-letter answers; combinations stay.
-        key[q] = key[q].includes(choice) ? key[q].filter((r) => r !== choice) : [...key[q], choice];
+        // Letter buttons edit the first accepted answer: tap C then D for
+        // C+D. Further alternatives are typed in the box (C / D).
+        const first = key[q][0] ?? '';
+        const next = first.includes(choice) ? first.replace(choice, '') : responseOf([...first, choice]);
+        key[q] = [next, ...key[q].slice(1)].filter((r, i, all) => r && all.indexOf(r) === i);
         await rowChanged();
       });
       row.append(b);
@@ -352,15 +353,18 @@ function renderKey() {
     const text = Object.assign(document.createElement('input'), { type: 'text', className: 'key-text', value: formatResponses(key[q]), spellcheck: false });
     text.setAttribute('aria-label', `Question ${q + 1} accepted answers`);
     text.setAttribute('autocapitalize', 'characters');
-    text.placeholder = 'e.g. AD';
+    text.placeholder = 'e.g. C / C+D';
     text.addEventListener('change', async () => {
       key[q] = parseResponses(text.value, layout.choices);
       await rowChanged();
     });
     row.append(text);
+    const showFirst = () => {
+      for (const btn of row.querySelectorAll('.key-bubble')) btn.setAttribute('aria-pressed', String((key[q][0] ?? '').includes(btn.textContent)));
+    };
+    showFirst();
     const rowChanged = async () => {
-      key[q] = sortResponses(key[q]);
-      for (const btn of row.querySelectorAll('.key-bubble')) btn.setAttribute('aria-pressed', String(key[q].includes(btn.textContent)));
+      showFirst();
       text.value = formatResponses(key[q]);
       row.classList.toggle('key-empty', !key[q].length);
       unclear.delete(`${keyVersion}:${q}`);

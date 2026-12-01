@@ -75,6 +75,14 @@
         doc.querySelector('#key-status button').click();
         await new Promise((r) => setTimeout(r, 300));
         out.push(`undo restores key: ${(await keyStr()) === original}`);
+        // Key row display: version B Q1 accepts A or B -> "A / B", only A lit.
+        [...doc.querySelectorAll('#key-versions button')].find((b) => b.textContent.endsWith('B')).click();
+        const row1 = doc.querySelector('.key-row');
+        out.push(`key row 1 (B): text "${row1.querySelector('.key-text').value}", lit ${[...row1.querySelectorAll('.key-bubble[aria-pressed="true"]')].map((b) => b.textContent).join('')}`);
+        // Tap D on row 1: first answer A -> A+D, alternative B kept.
+        [...row1.querySelectorAll('.key-bubble')].find((b) => b.textContent === 'D').click();
+        await new Promise((r) => setTimeout(r, 300));
+        out.push(`after tapping D: "${row1.querySelector('.key-text').value}", stored ${JSON.stringify((await quizzes.get(quiz.id)).key.B[0])}`);
         const { papers } = await import('../src/store.js');
         const stored = await papers.byQuiz(quiz.id);
         out.push(`stored papers: ${stored.length}; overridden answer saved: ${stored.some((x) => x.statuses[0] === 'override' && x.answers[0][0] === 'E')}`);
