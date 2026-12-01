@@ -52,6 +52,8 @@
 }
 
 * { box-sizing: border-box; }
+/* `hidden` must win over component display rules (e.g. .segmented { display: flex }). */
+[hidden] { display: none !important; }
 
 body {
   margin: 0;
