@@ -158,6 +158,10 @@ tests/run.sh "scale=0.3"        # simulate a low-res camera
 tests/run.sh "debug=1"          # overlay JPEGs in tests/out/
 ```
 
+`run.sh` looks for Chrome in `/Applications`, then `~/Applications`; set
+`CHROME=` to point elsewhere. Anything that reads `test-photos/` only runs
+on a machine that has them (they are gitignored, so not every clone does).
+
 Simulated L2 sheets (render → fake photo → scan with no settings):
 `PAGE=synthetic tests/run.sh "n=150&seed=7"` (688/689 pass over 5 seeds, 0
 misreads; unprintably tall cards are skipped). `tests/profile.html` times
@@ -216,9 +220,9 @@ frames, photo guidance (avoid overhead light reflecting off the sheet).
 
 ## Status (2026-12-01, session retired)
 
-Deployed on the user's Netlify from GitHub `main` (each push = a deploy,
-which costs credits: batch changes, push only when asked). Verified by the
-user on iPhone 12 mini Safari: camera full-screen and correctly sized
+Deployed on the user's Netlify from GitHub `release` (see Releasing).
+`main` never deploys, so push it freely; merging to `release` costs credits.
+Verified by the user on iPhone 12 mini Safari: camera full-screen and sized
 (incl. after switching cameras), overlay aligned, sounds play, new quiz
 from scanned key works. Old MBP FaceTime cam: blurry but read correctly.
 
@@ -246,6 +250,30 @@ camera-e2e), `tests/run.sh` (t1–t5 photos), `PAGE=synthetic`.
 Headless camera needs GPU: run.sh doesn't pass --disable-gpu.
 set1 photos: key = TEJ1O 16 answers, version A; students' intended answers
 not recorded.
+
+## Releasing
+
+Netlify's production branch is **`release`**; branch deploys and deploy
+previews are off. Pushing `main` does nothing, so push work there as it is
+ready. A production deploy costs **15 of 300 monthly credits** (~20/month), so
+batch changes and merge only when asked.
+
+```bash
+git switch release && git merge --ff-only main && git push
+git tag -a v1.1.0 -m "what changed" && git push --tags   # tags don't deploy
+git switch main
+```
+
+Version numbers are for support ("which version do you have?"), not for a
+public audience: bump the minor for a batch of features, the patch for fixes.
+`src/version.js` holds `VERSION`, shown at the right of the mode bar by
+`src/version-badge.js` and recorded in backup files as `appVersion`. **Bump it
+in the same batch as the changes**, before merging to `release` — nothing
+derives it automatically.
+
+`netlify.toml`'s `ignore` command cancels a deploy whose diff touches only
+README/CLAUDE/docs/tests/samples. Netlify keeps every past deploy, so a bad
+release can be rolled back from the dashboard without a new build.
 
 ## Roadmap
 

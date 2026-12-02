@@ -6,6 +6,7 @@ import { analyze, responseList } from './analysis.js';
 import { computeLayout } from './layout.js';
 import { quizzes, papers } from './store.js';
 import { ymd, ymdhm } from './dates.js';
+import { VERSION } from './version.js';
 
 export const BACKUP_FORMAT = 1;
 
@@ -88,6 +89,7 @@ export async function makeBackup(quizIds = null) {
   return {
     app: 'omr-tool',
     format: BACKUP_FORMAT,
+    appVersion: VERSION,
     exportedAt: new Date().toISOString(),
     note: 'Contains student answer sheets and name images. Store it like other student records.',
     quizzes: chosen,

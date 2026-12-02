@@ -1,7 +1,12 @@
 # Static site, no build step: Netlify serves the repo as-is.
+# Deploys come from the `release` branch only (set in the Netlify UI); `main`
+# is the working branch and never deploys. A deploy costs 15 of 300 monthly
+# credits, so the ignore command below cancels one when the merge touched
+# nothing that ships. Exit 0 = skip the deploy, non-zero = deploy.
 [build]
   publish = "."
   command = ""
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ':(exclude)README.md' ':(exclude)CLAUDE.md' ':(exclude)docs/' ':(exclude)tests/' ':(exclude)samples/'"
 
 [[headers]]
   for = "/*"

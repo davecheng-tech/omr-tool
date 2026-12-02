@@ -5,7 +5,15 @@
 cd "$(dirname "$0")/.."
 rm -f tests/out/results.txt
 PROFILE=$(mktemp -d)
-"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+# Chrome lives in /Applications on some machines and ~/Applications on others;
+# set CHROME to override.
+: ${CHROME:="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"}
+[[ -x $CHROME ]] || CHROME="$HOME/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+if [[ ! -x $CHROME ]]; then
+  echo "Chrome not found; set CHROME=/path/to/Google Chrome" >&2
+  exit 1
+fi
+"$CHROME" --headless=new \
   --no-first-run --user-data-dir="$PROFILE" ${=CHROME_FLAGS} "http://127.0.0.1:8765/tests/${PAGE:-photos}.html?$1" >/dev/null 2>&1 &
 PID=$!
 for i in {1..${WAIT:-600}}; do
