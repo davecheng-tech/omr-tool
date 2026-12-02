@@ -112,7 +112,9 @@ answers, find what to re-teach).
   % correct among keyed papers, discrimination = share correct in top 27%
   minus bottom 27% by percent, needs ≥5 papers; response counts incl.
   combos and blank). Quiz page Results tab: version filter, stat cards,
-  item table (weak rows highlighted), tap a response chip to accept it
+  item table (`needsLook` rows highlighted: <30% correct, or
+  discrimination <0.10 unless ≥90% correct; collapsed "Interpreting these results" below), tap a response chip to accept it,
+  tap an extra accepted one to undo (not the first = the key)
   (needs a specific version when there are several).
 - **Export/backup (step 5a)**: `src/export.js`: `scoresCsv` (one row per
   paper: label, photo, version, score, %, to-check, responses with C+D),

@@ -298,6 +298,17 @@ input.key-text { width: 110px; padding: 4px 6px; font-family: ui-monospace, Menl
 .items td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; white-space: nowrap; }
 .items tr.weak td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
 .items tr.weak { background: var(--warn-bg); }
+.legend { margin-top: 12px; font-size: 13px; color: var(--muted); max-width: 720px; }
+.legend summary { cursor: pointer; width: fit-content; }
+.legend dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 8px 0 0; }
+.legend dt { color: var(--text); }
+.legend dd { margin: 0; }
+@media (max-width: 600px) {
+  .legend dl { grid-template-columns: 1fr; gap: 0; }
+  .legend dd { margin-bottom: 8px; }
+}
+.legend .swatch { display: inline-block; width: 14px; height: 12px; margin-right: 6px; vertical-align: -1px; background: var(--warn-bg); box-shadow: inset 3px 0 0 var(--warn); }
+.pct { display: inline-block; width: 2.8em; margin-right: 8px; text-align: right; }
 .bar { display: inline-block; width: 60px; height: 6px; border-radius: 3px; background: var(--border); vertical-align: middle; overflow: hidden; }
 .bar-fill { display: block; height: 100%; background: var(--accent); }
 .resp-cell { display: flex; flex-wrap: wrap; gap: 4px; white-space: normal; }
@@ -307,6 +318,7 @@ button.resp .resp-r { font-weight: 600; }
 button.resp.ok { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 button.resp.zero:not(.ok) { color: var(--muted); }
 button.resp:not(:disabled):hover { border-color: var(--accent); }
+button.resp.ok:not(:disabled):hover { outline: 2px solid var(--accent); outline-offset: 1px; }
 #res-versions button { border: 0; border-radius: 0; }
 #res-versions button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
 

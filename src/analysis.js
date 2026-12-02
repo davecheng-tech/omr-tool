@@ -58,6 +58,12 @@ export function analyze(quiz, papers, version = null) {
   return { n, score, percent, items };
 }
 
+// Should the teacher look at this question? Low discrimination says nothing
+// when nearly everyone is right (it can't be high), so easy items are exempt.
+export const EASY = 0.9;
+export const lowDisc = (item) => item.disc != null && item.disc < 0.1 && item.pCorrect < EASY;
+export const needsLook = (item) => item.pCorrect != null && (item.pCorrect < 0.3 || lowDisc(item));
+
 // Response list for display: every single choice (even if 0), then other
 // responses (combinations) by count, then blank.
 export function responseList(item, choices) {

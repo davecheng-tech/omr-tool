@@ -104,6 +104,11 @@
           eChip.click();
           await new Promise((r) => setTimeout(r, 300));
           out.push(`after accepting E for Q1: ${[...resRow1().cells].map((c) => c.textContent.replace(/\s+/g, ' ').trim()).join(' | ')}; stats ${[...doc.querySelectorAll('#res-stats .stat')][1].textContent.replace(/\s+/g, ' ').trim()}`);
+          const acceptedChip = () => [...resRow1().querySelectorAll('button.resp.ok')].find((b) => b.textContent.startsWith('E '));
+          const firstLocked = [...resRow1().querySelectorAll('button.resp.ok')].some((b) => b.textContent.startsWith('A+D') && !b.disabled) === false;
+          acceptedChip().click();
+          await new Promise((r) => setTimeout(r, 300));
+          out.push(`after un-accepting E: key ${JSON.stringify((await quizzes.get(quiz.id)).key.B[0])}, E green ${!!acceptedChip()}, first answer locked ${firstLocked}, hint "${doc.getElementById('res-hint').textContent}"`);
         } else out.push('no acceptable E chip on Q1');
         // Export buttons run without errors (downloads go nowhere headless).
         for (const id of ['exp-scores', 'exp-items', 'exp-backup']) doc.getElementById(id).click();

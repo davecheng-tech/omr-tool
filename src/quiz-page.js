@@ -5,7 +5,7 @@ import { rectify } from './scan/rectify.js';
 import { quizzes, papers, newId, persist, IMAGE_PX_PER_MM } from './store.js';
 import { gradePaper, needsReview, unclearCount, paperVersion, expectsCombo, responseOf, parseResponses, formatResponse, formatResponses, parseKeyText, keyFromScan as readKeySheet } from './grade.js';
 import { loadPhoto, toJpeg, nextFrame } from './photo.js';
-import { analyze, responseList } from './analysis.js';
+import { analyze, responseList, lowDisc, needsLook } from './analysis.js';
 import { ymdhm } from './dates.js';
 import { scoresCsv, itemAnalysisCsv, downloadBackup, download, slug, today } from './export.js';
 import { LiveScanner, listCameras, preferredCamera, cameraError, unlockSounds, playSound, setSound } from './camera.js';
@@ -534,16 +534,16 @@ function renderResults() {
   const canAccept = !multi || resVersion;
   const ungraded = list.length - analyze(quiz, list, null).n;
   $('res-hint').textContent = [
-    a.n ? (canAccept ? 'Tap a response to also accept it.' : 'Pick a version to accept extra answers.') : 'No graded papers yet.',
+    a.n ? '' : 'No graded papers yet.',
     ungraded ? `${ungraded} paper${ungraded === 1 ? ' isn’t' : 's aren’t'} included (no version or no key): see Papers.` : '',
   ].filter(Boolean).join(' ');
+  $('res-hint').hidden = !$('res-hint').textContent;
 
   const body = $('res-items').tBodies[0];
   body.replaceChildren();
   for (const item of a.items) {
     const tr = document.createElement('tr');
-    const weak = item.pCorrect != null && (item.pCorrect < 0.3 || (item.disc != null && item.disc < 0.1));
-    if (weak) tr.className = 'weak';
+    if (needsLook(item)) tr.className = 'weak';
     // All versions: one key if they agree, else each labelled ("A: C · B: D").
     const perVersion = quiz.versions.map((v) => formatResponses(quiz.key[v][item.q]) || '–');
     const keyText = item.accepted ? formatResponses(item.accepted)
@@ -555,9 +555,9 @@ function renderResults() {
       const fill = Object.assign(document.createElement('span'), { className: 'bar-fill' });
       fill.style.width = `${Math.round(item.pCorrect * 100)}%`;
       bar.append(fill);
-      pcTd.append(`${Math.round(item.pCorrect * 100)}% `, bar);
+      pcTd.append(Object.assign(document.createElement('span'), { className: 'pct', textContent: `${Math.round(item.pCorrect * 100)}%` }), bar);
     } else pcTd.textContent = '–';
-    const discTd = cell(item.disc == null ? '–' : item.disc.toFixed(2), item.disc != null && item.disc < 0 ? 'bad-text' : item.disc != null && item.disc < 0.1 ? 'warn-text' : '');
+    const discTd = cell(item.disc == null ? '–' : item.disc.toFixed(2), !lowDisc(item) ? '' : item.disc < 0 ? 'bad-text' : 'warn-text');
     const respTd = document.createElement('td');
     respTd.className = 'resp-cell';
     for (const r of responseList(item, layout.choices)) {
@@ -567,6 +567,10 @@ function renderResults() {
       if (canAccept && !r.accepted && r.response && r.count) {
         chip.title = 'Accept this answer as correct too';
         chip.addEventListener('click', () => acceptResponse(item.q, r.response));
+      } else if (canAccept && quiz.key[resVersion ?? quiz.versions[0]][item.q].indexOf(r.response) > 0) {
+        // Extra accepted answers can be taken back; the first is the key itself.
+        chip.title = 'Stop accepting this answer';
+        chip.addEventListener('click', () => unacceptResponse(item.q, r.response));
       } else chip.disabled = true;
       respTd.append(chip);
     }
@@ -575,11 +579,20 @@ function renderResults() {
   }
 }
 
+const questionLabel = (v, q) => `${quiz.versions.length > 1 ? `version ${v}, ` : ''}Q${q + 1}`;
+
 async function acceptResponse(q, response) {
   const v = resVersion ?? quiz.versions[0];
-  const label = `${quiz.versions.length > 1 ? `version ${v}, ` : ''}Q${q + 1}`;
-  if (!confirm(`Also accept ${formatResponse(response)} for ${label}?`)) return;
+  if (!confirm(`Also accept ${formatResponse(response)} for ${questionLabel(v, q)}?`)) return;
   quiz.key[v][q] = [...quiz.key[v][q], response];
+  await saveQuiz();
+  renderResults();
+}
+
+async function unacceptResponse(q, response) {
+  const v = resVersion ?? quiz.versions[0];
+  if (!confirm(`Stop accepting ${formatResponse(response)} for ${questionLabel(v, q)}?`)) return;
+  quiz.key[v][q] = quiz.key[v][q].filter((r) => r !== response);
   await saveQuiz();
   renderResults();
 }
