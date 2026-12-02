@@ -84,6 +84,10 @@ Deploy anywhere that serves static files. `netlify.toml` sets the publish
 directory and security headers (CSP, `Permissions-Policy`, `no-cache`, `noindex`).
 Data is per origin and per device: use Backup/Restore to move it.
 
+This repo's own Netlify deploys from the `release` branch, not `main`: work
+lands on `main`, and a merge to `release` publishes it. The version shown in
+the mode bar (`src/version.js`) says which build you are looking at.
+
 Tested on Chrome (macOS) and Safari (iOS).
 
 ## Project layout
@@ -112,6 +116,10 @@ PAGE=quiz-e2e tests/run.sh        # quiz flow: scan, override, results, backup r
 tests/run.sh                      # real photos vs tests/expected.js
 tests/fakecam.sh                  # live camera via Chrome's fake webcam
 ```
+
+`run.sh` looks for Chrome in `/Applications`, then `~/Applications`; if yours
+is elsewhere, set `CHROME=/path/to/Google Chrome` or the run just times out
+with `no results`.
 
 The photo-based suites need `test-photos/`, which isn't in the repo: the photos
 are real filled sheets with handwriting. The unit and synthetic suites run
